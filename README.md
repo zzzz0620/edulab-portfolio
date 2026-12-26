@@ -2,6 +2,8 @@
 
 两个教育场景，一条从知识组织到学习反馈的实践路线。仓库包含可直接浏览的交互作品集，以及整理后的高校与 K12 平台源码。
 
+**[在线作品集](https://zzzz0620.github.io/edulab-portfolio/) · [资料上传与入图](https://zzzz0620.github.io/edulab-portfolio/university.html#upload) · [教师班级作业](https://zzzz0620.github.io/edulab-portfolio/university.html?role=teacher#classroom) · [K12 学习体验](https://zzzz0620.github.io/edulab-portfolio/k12.html)**
+
 ![作品集首页预览](docs/assets/portfolio-preview.png)
 
 > 发布范围：GitHub Pages 托管静态作品集与离线演示。Python 后端在本地或独立服务器运行，不能由 GitHub Pages 执行。

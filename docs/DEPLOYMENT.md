@@ -1,5 +1,7 @@
 # GitHub 发布与运行说明
 
+当前已发布：[在线作品集](https://zzzz0620.github.io/edulab-portfolio/) · [源码仓库](https://github.com/zzzz0620/edulab-portfolio)。以下创建仓库命令适用于新的发布副本；当前仓库已连接 origin，后续更新正常提交并推送 main 即可。
+
 ## 三个不同结果
 
 | 结果 | GitHub 能否直接提供 | 本仓库位置 |
@@ -52,7 +54,7 @@ python scripts/publish_github.py --owner zzzz0620 --name edulab-portfolio
 python scripts/publish_github.py --owner zzzz0620 --name edulab-portfolio --status
 ```
 
-此命令显示检查和发布状态。默认计划访问地址是 `https://zzzz0620.github.io/edulab-portfolio/`，只有发布工作流成功且页面可访问后才能作为求职链接使用。
+此命令显示检查和发布状态。本次已验证访问地址为 `https://zzzz0620.github.io/edulab-portfolio/`。后续更新仍需等发布工作流成功。
 
 也可以在 GitHub 网页创建空仓库，随后手动设置远端并推送；Pages 按上一节配置。如果创建后中断，先检查已有远端、仓库与 Actions，不要重复创建或强制覆盖。
 

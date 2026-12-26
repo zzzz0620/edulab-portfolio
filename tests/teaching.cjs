@@ -13,7 +13,7 @@ function samplePdf() {
 }
 
 (async()=>{
-  const host=await serve(path.resolve(__dirname,'../site'));
+  const host=process.env.PORTFOLIO_TEST_URL ? {base:process.env.PORTFOLIO_TEST_URL.replace(/\/?$/, '/'),close:async()=>{}} : await serve(path.resolve(__dirname,'../site'));
   const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{})});
   const output=path.resolve(__dirname,'../test-results');fs.mkdirSync(output,{recursive:true});
   try {

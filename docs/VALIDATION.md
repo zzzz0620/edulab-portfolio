@@ -1,6 +1,6 @@
 # 验证记录
 
-验证日期：2026-12-26。以下是本地实际运行的结果，不代表已完成云端部署。
+验证日期：2026-12-26。作品集已部署至 [GitHub Pages](https://zzzz0620.github.io/edulab-portfolio/)，源码位于 [zzzz0620/edulab-portfolio](https://github.com/zzzz0620/edulab-portfolio)。下表区分本地回归与实际在线检查。
 
 | 检查 | 实际结果 |
 |---|---|
@@ -17,6 +17,9 @@
 | 视觉检查 | 已查看首页、工作台的桌面与手机截图，以及简历打印样式预览 |
 | 发布目录 | Python 语法、凭据常见格式、非公开文件类型与站内资源链接检查通过 |
 | Pages 产物 | `build_site.py` 成功生成仅包含公开站点的产物，并注入仓库链接 |
+| GitHub 全新环境检查 | 基线 `87789be` 的 [Project checks](https://github.com/zzzz0620/edulab-portfolio/actions/runs/51925801130) 中 release、university、k12、browser 四项全部成功 |
+| GitHub Pages 部署 | [Publish portfolio](https://github.com/zzzz0620/edulab-portfolio/actions/runs/51925801024) 成功，线上首页返回 HTTP 200，并含新版教学入口 |
+| 线上教学流程 | 直接针对公开 Pages 地址运行浏览器回归；TXT / DOCX / PDF 解析、节点入图、资源链接、小测点亮、班级任务和批改反馈全部通过 |
 
 ## 本地环境
 
@@ -24,13 +27,12 @@
 
 实际加载版本包括 Django 6.0.7、FastAPI 0.139.2、Neo4j Python driver 6.2.0、python-pptx 1.0.2、python-docx 1.2.0 与 Pillow 12.3.0。浏览器自动化使用 Playwright 1.62.1 和本机 Microsoft Edge。
 
-因此这些结果验证了当前本地环境，**尚不是全新环境安装验收**。仓库依赖为范围约束，GitHub Actions 的全新 Linux 环境检查须在上传后实际运行。
+以上依赖版本对应本地环境。发布后已在 GitHub Actions 的全新 Linux 环境安装依赖，并通过两套后端与浏览器回归。依赖使用范围约束，云端实际解析的版本以对应工作流日志为准。
 
 K12 测试在临时目录中写入演示档案。高校测试使用 Django 测试数据库；原业务数据库未参与。浏览器演示使用全新的本地记录。
 
 ## 仍未验证
 
-- GitHub 远端推送、GitHub Actions 执行及 Pages 在线地址：当前机器没有可用的 GitHub 登录。
 - 真实 Neo4j 服务、课程数据导入、外部模型 API 与端到端 RAG；新小测回归使用固定的模型和图谱返回，尚未验证 AI 出题质量。
 - 图像生成、语音/视频合成和扫描 PDF 的外部工具链。
 - Docker 镜像构建与容器运行。

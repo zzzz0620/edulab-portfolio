@@ -32,16 +32,29 @@
 
 等到工作流成功，打开它的 `github-pages` 环境链接。标准项目页地址形如 `https://账号.github.io/仓库名/`。
 
-## 未安装 GitHub CLI 的情况
+## 使用 Git 自带的 GitHub 登录
 
-在 GitHub 网页登录，创建一个空的公开仓库，不要勾选初始化 README。复制页面提供的 HTTPS 仓库地址，然后在本仓库根目录执行：
+本作品集的目标账号是 `zzzz0620`，默认新仓库名为 `edulab-portfolio`。安装了 Git Credential Manager 的 Windows 机器可执行：
 
 ```powershell
-git remote add origin https://github.com/你的账号/你的仓库名.git
-git push -u origin main
+git credential-manager github login --username zzzz0620 --device --no-ui
 ```
 
-完成 Git 自带的账号登录提示后，再按上一节配置 Pages 并运行工作流。如果推送时提示没有提交，先 `git add .`、检查暂存内容，再 `git commit -m "Prepare education project portfolio"`。
+按终端提示，在 GitHub 官方页面输入一次性验证码并授权；不需要把密码或访问令牌发给其他人。完成登录、检查并提交本地改动后：
+
+```powershell
+python scripts/publish_github.py --owner zzzz0620 --name edulab-portfolio
+```
+
+脚本验证登录账号，只创建新的公开仓库；若仓库名已存在或本地已连接远端，会停止而不覆盖。脚本推送 main，启用 Pages 的 Actions 发布，并触发发布工作流。凭据仅在进程内使用，不写入项目文件。
+
+```powershell
+python scripts/publish_github.py --owner zzzz0620 --name edulab-portfolio --status
+```
+
+此命令显示检查和发布状态。默认计划访问地址是 `https://zzzz0620.github.io/edulab-portfolio/`，只有发布工作流成功且页面可访问后才能作为求职链接使用。
+
+也可以在 GitHub 网页创建空仓库，随后手动设置远端并推送；Pages 按上一节配置。如果创建后中断，先检查已有远端、仓库与 Actions，不要重复创建或强制覆盖。
 
 ## 自动检查和发布
 

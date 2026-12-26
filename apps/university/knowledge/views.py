@@ -2985,26 +2985,10 @@ def qa_history(request):
 # -------------------------- 学习掌握度 --------------------------
 @login_required
 def toggle_mastery(request):
-    """学生标记/取消掌握知识点"""
+    """Compatibility endpoint: mastery is now written by the node quiz only."""
     if request.method != "POST":
         return JsonResponse({"error": "仅支持 POST"}, status=405)
-
-    kp_id = request.POST.get("kp_id", "").strip()
-    course_id = request.POST.get("course_id", "course_net002").strip()
-    if not kp_id:
-        return JsonResponse({"error": "缺少知识点ID"}, status=400)
-
-    try:
-        mastery, created = StudentMastery.objects.get_or_create(
-            user=request.user, course_id=course_id, kp_id=kp_id
-        )
-        if not created:
-            # 已存在 → 取消掌握
-            mastery.delete()
-            return JsonResponse({"status": "unmastered", "kp_id": kp_id})
-        return JsonResponse({"status": "mastered", "kp_id": kp_id})
-    except Exception as e:
-        return JsonResponse({"error": str(e)}, status=500)
+    return JsonResponse({"error": "请完成知识点小测，通过后自动点亮。", "quiz_required": True}, status=409)
 
 
 @login_required
@@ -3019,60 +3003,10 @@ def get_my_mastery(request):
 
 @login_required
 def study_master(request):
-    """批改反馈后：按知识点名称一键标记为已掌握"""
+    """Legacy feedback recommendations no longer mark mastery directly."""
     if request.method != "POST":
         return JsonResponse({"error": "仅支持 POST"}, status=405)
-
-    kp_name = request.POST.get("kp_name", "").strip()
-    course_id = request.POST.get("course_id", "course_net002").strip()
-    if not kp_name:
-        return JsonResponse({"error": "缺少知识点名称"}, status=400)
-
-    # 从 Neo4j 按名称解析知识点 ID（精确 → 包含 → 相似度兜底）
-    import difflib
-    kp_id = None
-    try:
-        with get_graph_db() as db:
-            with db.driver.session() as session:
-                # 1. 精确匹配
-                rec = session.run(
-                    "MATCH (kp:KnowledgePoint) WHERE kp.kp_name = $name "
-                    "RETURN kp.kp_id as id LIMIT 1",
-                    name=kp_name
-                ).single()
-                if rec:
-                    kp_id = rec["id"]
-                else:
-                    # 2. 包含匹配
-                    rec = session.run(
-                        "MATCH (kp:KnowledgePoint) "
-                        "WHERE kp.kp_name CONTAINS $name OR $name CONTAINS kp.kp_name "
-                        "RETURN kp.kp_id as id LIMIT 1",
-                        name=kp_name
-                    ).single()
-                    if rec:
-                        kp_id = rec["id"]
-                    else:
-                        # 3. 相似度兜底：名称整体最相似且超过阈值（避免误标到无关节点）
-                        best_id, best_ratio = None, 0.0
-                        for row in session.run(
-                            "MATCH (kp:KnowledgePoint) RETURN kp.kp_id as id, kp.kp_name as nm"
-                        ):
-                            ratio = difflib.SequenceMatcher(None, kp_name, row["nm"]).ratio()
-                            if ratio > best_ratio:
-                                best_id, best_ratio = row["id"], ratio
-                        if best_ratio >= 0.6:
-                            kp_id = best_id
-    except Exception:
-        pass
-
-    if not kp_id:
-        return JsonResponse({"success": False, "error": f"未找到知识点「{kp_name}」"})
-
-    StudentMastery.objects.get_or_create(
-        user=request.user, course_id=course_id, kp_id=kp_id
-    )
-    return JsonResponse({"success": True, "kp_id": kp_id})
+    return JsonResponse({"success": False, "error": "请选择知识点完成小测，通过后自动点亮。", "quiz_required": True}, status=409)
 
 
 def _resolve_student_ids(classroom_id=""):

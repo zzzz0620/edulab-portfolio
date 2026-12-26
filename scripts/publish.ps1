@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $projectRoot
 try {
-    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw '请先安装 GitHub CLI 并运行 gh auth login --hostname github.com --web；也可按 docs/DEPLOYMENT.md 使用 GitHub 网页创建仓库。' }
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw '可用 Git Credential Manager 登录，再执行 python scripts/publish_github.py --owner zzzz0620 --name edulab-portfolio；详见 docs/DEPLOYMENT.md。' }
     gh auth status --hostname github.com
     if ($LASTEXITCODE -ne 0) { throw '请先使用 gh auth login 完成 GitHub 网页登录。' }
     python scripts/check_release.py

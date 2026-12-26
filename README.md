@@ -8,12 +8,12 @@
 
 | 项目 | 面向的问题 | 展示重点 | 核心实现 |
 |---|---|---|---|
-| **知联 · 高校知识图谱平台** | 课程知识分散、关系和学习路径不直观 | 图谱探索、先修关系、掌握记录 | Django、Neo4j、课程业务与 RAG 链路 |
+| **知联 · 高校知识图谱平台** | 课程知识分散、关系和学习路径不直观 | 资料入图、资源学习、小测点亮、班级作业 | Django、Neo4j、课程业务与 RAG 链路 |
 | **星伴 · K12 智能学习平台** | 同一套讲解难以适合不同年龄 | 四学段切换、练习、错题与推荐 | FastAPI、分学段知识库、四类教学角色 |
 
 ## 先看作品
 
-直接打开 [`site/index.html`](site/index.html)，无需安装依赖。也可运行本地静态服务：
+启动本地预览，无需安装前端依赖（PDF 的模块与解析线程需要 HTTP 服务）：
 
 ```bash
 python scripts/serve.py
@@ -22,11 +22,21 @@ python scripts/serve.py
 访问 `http://127.0.0.1:4173`。
 
 - [作品集首页](site/index.html)：两套项目的场景、功能与技术路线。
-- [高校图谱演示](site/university.html)：12 个新建示例知识点、14 条先修关系，可搜索、查看路径和记录掌握状态。
+- [高校教学流程](site/university.html)：上传资料、确认节点、检索学习资源、小测通过后点亮、教师按班级布置和批改作业。初始图谱含 12 个示例知识点与 14 条先修关系，可继续导入。
 - [K12 学习演示](site/k12.html)：从项目源知识库导出的 10 个模块 × 4 个学段，含练习判分和本地学习记录。
 - [项目简历](site/resume.html)：适合打印的单页项目介绍，需补充本人信息与实际贡献。
 
-交互演示明确标注示例数据 / 离线知识库，不伪装成正在调用大模型。练习通过数不代表真实学习效果。
+高校演示实际读取 TXT、MD、DOCX 和文本型 PDF，按标题、定义与术语识别节点。外链直达对应关键词的搜索结果；打开视频不会自动完成学习。小测通过后才点亮，作业按演示班级和学生分别记录。师生切换为同一浏览器内的模拟协作，不是远程多用户服务。完整功能对应关系与演示步骤见 [教学流程说明](docs/TEACHING_WORKFLOW.md)。
+
+原 Django 平台也新增了知识点小测接口、服务器判分与测验记录，停用手动点亮。运行新版前执行数据库迁移；模型与 Neo4j 仍需自行配置。AI 出题质量和真实学习效果不由离线回归测试保证。
+
+<details>
+<summary>查看资料入图与教师作业界面</summary>
+
+![上传资料并核对知识点](docs/assets/university-upload.png)
+![教师按班级出题与查看提交](docs/assets/university-classroom.png)
+
+</details>
 
 ## 仓库结构
 
@@ -52,7 +62,7 @@ docs/                  项目梳理、贡献填写、部署与验证记录
 
 ```bash
 python scripts/check_release.py
-python scripts/build_site.py --repository YOUR_ACCOUNT/edulab-portfolio
+python scripts/build_site.py --repository zzzz0620/edulab-portfolio
 ```
 
 `_site/` 只包含公开页面。GitHub Pages 工作流会自动注入真实仓库地址，使“查看源码”链接指向该仓库。

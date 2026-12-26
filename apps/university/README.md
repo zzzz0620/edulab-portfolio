@@ -43,6 +43,14 @@ Linux/macOS 激活方式为 `source .venv/bin/activate`，复制配置使用 `cp
 
 扫描 PDF 的 OCR 回退需要 `requirements-ocr.txt`，并在系统中安装 Poppler 和 Tesseract（包括所需语言包）。普通文本 PDF 的解析不依赖这些系统工具。
 
+## 知识点学习与点亮
+
+点击图谱节点进入学习，带关键词跳转 B 站、MOOC 或学堂在线。完成学习后调用 `/study/node/start/` 生成两道知识点单选题；答案保留在服务器，`/study/node/submit/` 判分达到 80% 后写入掌握记录。未通过的题加入错题本，重新测验创建新的记录。每次小测有效期为两小时。
+
+原来的手动标记入口已改为学习入口，旧接口提示参加小测；原有掌握记录保留，不能据此推断历史记录也经过小测。新版需运行 `python manage.py migrate`，应用 `0026_knowledge_quiz_attempt`。学生需加入关联课程的班级；小测生成需可用的模型和 Neo4j，题目质量需要教师审阅。
+
+教师仍通过班级页面创建、发布任务，查看未提交学生，并批改问答作业。完整流程见仓库 `docs/TEACHING_WORKFLOW.md`。
+
 ## 验证
 
 ```bash

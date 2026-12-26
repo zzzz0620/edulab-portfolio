@@ -1055,7 +1055,7 @@ function showToast(message, isError) {
 
 <div class="container workbench-view active" id="view-graph">
     <div class="tip-bar">
-        💡 点击节点 = 标记已掌握（变绿）/ 取消 · 拖拽图谱 · 滚轮缩放 · 悬停看详情
+        💡 点击节点 = 学习与小测，通过后点亮（变绿） · 拖拽图谱 · 滚轮缩放 · 悬停看详情
     </div>
 
     <!-- 搜索条 -->
@@ -2576,9 +2576,9 @@ function showAggContextMenu(x, y, node) {
     let html = '';
     if (isAgg) {
         html += '<div onclick="aggViewNextLevel()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">📋 查看下一级知识点</div>';
-        html += '<div onclick="aggMarkMastered()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">✅ 标记/取消掌握（全部）</div>';
+        html += '<div onclick="aggMarkMastered()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">✅ 逐个学习与小测</div>';
     } else {
-        html += '<div onclick="aggMarkMastered()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">✅ 标记/取消掌握</div>';
+        html += '<div onclick="aggMarkMastered()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">✅ 学习与小测</div>';
     }
     html += '<div onclick="aggAIExplain()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--accent-cyan);font-weight:600;">🎙️ AI老师讲解</div>';
     html += '<div onclick="aggSearch()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">🔍 搜索相关</div>';
@@ -2648,7 +2648,7 @@ window.aggViewNextLevel = function() {
         const ids = it.kpIds || [];
         const allMastered = ids.length > 0 && ids.every(id => masteredIds.has(id));
         const right = '<span style="flex:0 0 auto;display:inline-flex;gap:6px;">' +
-            '<button onclick="aggListMarkMastered(' + i + ')" style="font-size:0.72rem;padding:2px 9px;border-radius:8px;cursor:pointer;font-family:inherit;line-height:1.4;border:1px solid ' + (allMastered ? '#6AAF2A' : 'var(--border)') + ';background:' + (allMastered ? '#8FC93A' : 'var(--bg-card)') + ';color:' + (allMastered ? '#fff' : 'var(--text-primary)') + ';white-space:nowrap;">' + (allMastered ? '✅ 已掌握' : '✅ 标注掌握') + '</button>' +
+            '<button onclick="aggListMarkMastered(' + i + ')" style="font-size:0.72rem;padding:2px 9px;border-radius:8px;cursor:pointer;font-family:inherit;line-height:1.4;border:1px solid ' + (allMastered ? '#6AAF2A' : 'var(--border)') + ';background:' + (allMastered ? '#8FC93A' : 'var(--bg-card)') + ';color:' + (allMastered ? '#fff' : 'var(--text-primary)') + ';white-space:nowrap;">' + (allMastered ? '✅ 已掌握' : '✅ 学习与小测') + '</button>' +
             '<button onclick="aggListExplain(' + i + ')" style="font-size:0.72rem;padding:2px 9px;border-radius:8px;cursor:pointer;font-family:inherit;line-height:1.4;border:1px solid var(--accent-cyan);background:var(--accent-cyan);color:#fff;white-space:nowrap;">🔍 搜索解释</button>' +
             '</span>';
         return '<li style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--border);">' +
@@ -2660,26 +2660,10 @@ window.aggViewNextLevel = function() {
     showPopupHtml('📋 ' + escHtml(d.name || '知识点') + ' · 下一级（' + items.length + '）', html);
 };
 
-// 列表内「标注掌握」：批量切换该组（或单个）知识点的掌握状态，并刷新列表按钮与图谱
+// 按知识点逐一学习，通过小测后点亮。
 window.aggListMarkMastered = function(i) {
-    const it = aggListItems[i];
-    if (!it) return;
-    const ids = (it.kpIds || []).slice();
-    if (!ids.length) return;
-    const allMastered = ids.every(id => masteredIds.has(id));
-    const shouldMaster = !allMastered;
-    ids.forEach(id => {
-        const already = masteredIds.has(id);
-        if (already === shouldMaster) return;
-        if (shouldMaster) masteredIds.add(id); else masteredIds.delete(id);
-        fetch('/mastery/toggle/', { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') },
-            body: new URLSearchParams({ kp_id: id, course_id: currentCourse }) }).catch(() => {});
-    });
-    document.getElementById('masteredBadge').textContent = '✅ 已掌握: ' + masteredIds.size;
-    updateMasteredDropdown(); loadPersonalStats();
-    renderGraph();
-    aggViewNextLevel();   // 重渲染列表，更新「已掌握/标注掌握」按钮状态
-    showToast((shouldMaster ? '已标记掌握 ' : '已取消掌握 ') + ids.length + ' 个知识点', false);
+    const item = aggListItems[i];
+    if (item) openKnowledgeLesson(item.kpIds || []);
 };
 
 // 列表内「搜索解释」：RAG + 快模型流式输出，Markdown 文本/表格（不走语音）
@@ -2711,23 +2695,7 @@ window.aggListExplain = function(i) {
 window.aggMarkMastered = function() {
     const d = aggRightClickedNode;
     hideAggContextMenu();
-    if (!d) return;
-    const targets = d.isAggregate ? collectBallLeaves(d) : [d];
-    if (!targets.length) { showPopup('提示', '该分类下暂无知识点'); return; }
-    const allMastered = targets.every(l => masteredIds.has(l.id));
-    const shouldMaster = !allMastered;
-    targets.forEach(l => {
-        // 只对状态需要变化的知识点发 toggle，避免把「已掌握」的又翻回「未掌握」
-        const alreadyMastered = masteredIds.has(l.id);
-        if (alreadyMastered === shouldMaster) return;
-        if (shouldMaster) masteredIds.add(l.id); else masteredIds.delete(l.id);
-        fetch('/mastery/toggle/', { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') },
-            body: new URLSearchParams({ kp_id: l.id, course_id: currentCourse }) }).catch(() => {});
-    });
-    document.getElementById('masteredBadge').textContent = '✅ 已掌握: ' + masteredIds.size;
-    updateMasteredDropdown(); loadPersonalStats();
-    renderGraph();
-    showToast((shouldMaster ? '已标记掌握 ' : '已取消掌握 ') + targets.length + ' 个知识点', false);
+    if (d) openKnowledgeLesson((d.isAggregate ? collectBallLeaves(d) : [d]).map(n => n.id));
 };
 
 window.aggAIExplain = function() {
@@ -3022,7 +2990,7 @@ function renderGraph(highlightIds) {
                 <span style="font-size:10px;color:#888;">📂 ${p.data.category||''}  ${diffNames[parseInt(p.data.difficulty)]||'难度'+p.data.difficulty}</span>
                 <p style="margin:4px 0 0;line-height:1.5;color:#666;font-size:11px;">${content}${(p.data.content||'').length>80?'…':''}</p>`;
             if (masteredIds.has(p.data.id)) html += '<span style="color:#8FC93A;font-weight:bold;font-size:11px;">✅ 已掌握</span>';
-            else html += '<br/><small style="color:#B0A090;">💡 点击切换掌握状态</small>';
+            else html += '<br/><small style="color:#B0A090;">💡 点击学习并参加小测</small>';
             html += '</div>';
             return html;
         }
@@ -3058,13 +3026,9 @@ function renderGraph(highlightIds) {
             renderGraph();
             return;
         }
+        chart.off('click');
         chart.on('click', function(params) {
-            if (params.dataType === 'node') {
-                const id = params.data.id;
-                if (masteredIds.has(id)) masteredIds.delete(id); else masteredIds.add(id);
-                document.getElementById('masteredBadge').textContent = '✅ 已掌握: ' + masteredIds.size;
-                updateMasteredDropdown(); loadPersonalStats(); renderGraph();
-            }
+            if (params.dataType === 'node') openKnowledgeLesson(params.data.id);
         });
         return;
     }
@@ -3093,7 +3057,7 @@ function renderGraph(highlightIds) {
         contextMenu = document.createElement('div');
         contextMenu.id = 'kpContextMenu';
         contextMenu.style.cssText = 'position:fixed;z-index:11000;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);padding:4px 0;min-width:160px;display:none;';
-        contextMenu.innerHTML = '<div onclick="ctxMarkMastered()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">✅ 标记/取消掌握</div>' +
+        contextMenu.innerHTML = '<div onclick="ctxMarkMastered()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">✅ 学习与小测</div>' +
             '<div onclick="ctxAIExplain()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--accent-cyan);font-weight:600;">🎙️ AI老师讲解</div>' +
             '<div onclick="ctxSearchGraph()" style="padding:8px 14px;cursor:pointer;font-size:0.85rem;color:var(--text-primary);">🔍 搜索相关</div>';
         document.body.appendChild(contextMenu);
@@ -3108,12 +3072,7 @@ function renderGraph(highlightIds) {
         event.preventDefault();
     }
     window.ctxMarkMastered = function() {
-        if (!rightClickedNode) return;
-        const id = rightClickedNode.id;
-        fetch('/mastery/toggle/', { method:'POST', headers:{'X-CSRFToken':getCookie('csrftoken')}, body:new URLSearchParams({kp_id:id,course_id:currentCourse}) }).catch(()=>{});
-        if (masteredIds.has(id)) masteredIds.delete(id); else masteredIds.add(id);
-        document.getElementById('masteredBadge').textContent = '✅ 已掌握: ' + masteredIds.size;
-        updateMasteredDropdown(); loadPersonalStats(); renderGraph();
+        if (rightClickedNode) openKnowledgeLesson(rightClickedNode.id);
         if (contextMenu) contextMenu.style.display = 'none';
     };
     window.ctxAIExplain = function() {
@@ -3139,46 +3098,13 @@ function renderGraph(highlightIds) {
         }
     });
 
-    // 点击节点 → 标记掌握（不重排布局）
+    // 点击节点进入学习；点亮结果以服务器判分为准。
     chart.off('click');
     chart.on('click', function(params) {
-        if (params.dataType === 'node') {
-            const id = params.data.id;
-            const isMastered = masteredIds.has(id);
-
-            fetch('/mastery/toggle/', {
-                method: 'POST',
-                headers: { 'X-CSRFToken': getCookie('csrftoken') },
-                body: new URLSearchParams({ kp_id: id, course_id: currentCourse })
-            }).catch(() => {});
-
-            if (isMastered) {
-                masteredIds.delete(id);
-            } else {
-                masteredIds.add(id);
-            }
-            document.getElementById('masteredBadge').textContent = '✅ 已掌握: ' + masteredIds.size;
-            updateMasteredDropdown();
-            loadPersonalStats();
-
-            // 只更新节点样式，不重排
-            const nodes = chart.getOption().series[0].data;
-            const node = nodes.find(n => n.id === id || n.name === params.data.name);
-            if (node) {
-                if (masteredIds.has(id)) {
-                    node.itemStyle = { color: '#8FC93A', borderColor: '#6AAF2A', borderWidth: 4 };
-                    node.symbolSize = 60;
-                } else {
-                    const d = node.difficulty || 2;
-                    const colors = {1: '#A8D8EA', 2: '#DFCAEE', 3: '#FFBAB5'};
-                    node.itemStyle = { color: colors[d], borderColor: '#fff', borderWidth: 3 };
-                    node.symbolSize = 52;
-                }
-                chart.setOption({ series: [{ data: nodes }] });
-            }
-        }
+        if (params.dataType === 'node') openKnowledgeLesson(params.data.id);
     });
 }
+
 
 function searchKp() {
     let key = document.getElementById('searchKey').value.trim();
@@ -4552,7 +4478,7 @@ function renderFeedback(text, recommendedKps, weakKps, correctCnt, totalQ) {
 
     // 推荐标记为已掌握
     if (recommendedKps && recommendedKps.length > 0) {
-        kpSelectHtml += '<div style="margin-bottom:0.4rem;font-weight:700;color:var(--accent-green);font-size:0.9rem;">✅ 推荐标记为已掌握（' + recommendedKps.length + '个）</div>';
+        kpSelectHtml += '<div style="margin-bottom:0.4rem;font-weight:700;color:var(--accent-green);font-size:0.9rem;">✅ 建议参加知识点小测（' + recommendedKps.length + '个）</div>';
         recommendedKps.forEach((kp, idx) => {
             const nid = findKpNodeId(kp);
             const alreadyMastered = nid && masteredIds.has(nid);
@@ -4568,7 +4494,7 @@ function renderFeedback(text, recommendedKps, weakKps, correctCnt, totalQ) {
 
     // 薄弱知识点
     if (weakKps && weakKps.length > 0) {
-        kpSelectHtml += '<div style="margin-top:0.6rem;margin-bottom:0.4rem;font-weight:700;color:var(--accent-red);font-size:0.9rem;">🔴 薄弱知识点（可标记掌握后重点复习）</div>';
+        kpSelectHtml += '<div style="margin-top:0.6rem;margin-bottom:0.4rem;font-weight:700;color:var(--accent-red);font-size:0.9rem;">🔴 薄弱知识点（先复习，再参加小测）</div>';
         weakKps.forEach((kp, idx) => {
             const nid = findKpNodeId(kp);
             const alreadyMastered = nid && masteredIds.has(nid);
@@ -4587,7 +4513,7 @@ function renderFeedback(text, recommendedKps, weakKps, correctCnt, totalQ) {
     if (hasKps) {
         kpSelectHtml += '<div style="margin-top:0.5rem;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
             '<button class="btn btn-doodle btn-teal btn-sm" onclick="feedbackSelectAll()" style="font-size:0.78rem;">☑️ 全选/取消</button>' +
-            '<button class="btn btn-doodle btn-pink btn-sm" onclick="batchMasterKPs()" style="font-size:0.78rem;">🚀 一键标记选中为已掌握</button>' +
+            '<button class="btn btn-doodle btn-pink btn-sm" onclick="batchMasterKPs()" style="font-size:0.78rem;">🚀 学习选中知识点并参加小测</button>' +
             '</div>';
     }
 
@@ -4706,32 +4632,9 @@ function feedbackSelectAll() {
 function batchMasterKPs() {
     const container = document.getElementById('feedbackKpSelect');
     if (!container) return;
-    const checked = container.querySelectorAll('input.kp-master-chk:checked:not([disabled])');
-    if (checked.length === 0) { showToast('请先勾选知识点', false); return; }
-    const csrf = getCookie('csrftoken');
-    const names = Array.from(checked).map(cb => cb.dataset.kpName);
-    let done = 0, fail = 0;
-    Promise.all(names.map(name =>
-        fetch('/study/master/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRFToken': csrf },
-            body: 'course_id=' + currentCourse + '&kp_name=' + encodeURIComponent(name)
-        }).then(r => r.json()).then(r => { if (r.success) { done++; } else { fail++; } }).catch(() => { fail++; })
-    )).then(() => {
-        showToast('✅ 已标记 ' + done + ' 个，失败 ' + fail + ' 个', false);
-        // refresh mastered IDs 并重新渲染图谱（让节点变绿）
-        fetch('/mastery/my/?course_id=' + currentCourse).then(r => r.json()).then(r => {
-            (r.mastered_ids || []).forEach(id => masteredIds.add(id));
-            document.getElementById('masteredBadge').textContent = '✅ 已掌握: ' + masteredIds.size;
-            updateMasteredDropdown();
-            renderGraph();
-            loadPersonalStats();  // 标记后刷新「已掌握知识点」数量
-        });
-        // disable mastered checkboxes
-        container.querySelectorAll('input.kp-master-chk').forEach(cb => {
-            if (cb.dataset.nodeId && masteredIds.has(cb.dataset.nodeId)) { cb.checked = true; cb.disabled = true; }
-        });
-    });
+    const names = Array.from(container.querySelectorAll('input.kp-master-chk:checked:not([disabled])')).map(cb => cb.dataset.kpName);
+    const ids = (graphData?.nodes || []).filter(n => names.includes(n.name)).map(n => n.id);
+    openKnowledgeLesson(ids);
 }
 
 function formatFeedbackSections(text) {
@@ -4785,22 +4688,9 @@ function escapeHtml(str) {
     return div.innerHTML;
 }
 
-// 点击知识点标签 → 标记为已掌握
+// 反馈建议用于选择复习内容，实际掌握由小测确认。
 function reviewKP(kpId) {
-    if (!kpId || !graphData) return;
-    // 自动标记为已掌握
-    if (!masteredIds.has(kpId)) {
-        masteredIds.add(kpId);
-        fetch('/mastery/toggle/', {
-            method: 'POST',
-            headers: { 'X-CSRFToken': getCookie('csrftoken') },
-            body: new URLSearchParams({ kp_id: kpId, course_id: currentCourse })
-        }).catch(()=>{});
-        document.getElementById('masteredBadge').textContent = '✅ 已掌握: ' + masteredIds.size;
-        renderGraph();
-    }
-    // 滚动到图谱
-    document.getElementById('graph-box').scrollIntoView({ behavior: 'smooth' });
+    openKnowledgeLesson(kpId);
 }
 
 function showFeedbackInput() {
@@ -7315,4 +7205,5 @@ mdocInitDropzone();
     </div>
 </div>
 
+<script src="{% static 'js/node-learning.js' %}" defer></script>
 {% endblock %}

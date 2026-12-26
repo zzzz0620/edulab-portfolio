@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
+import uuid
 
 
 # 知识点模型
@@ -185,6 +186,21 @@ class StudentMastery(models.Model):
         verbose_name = "掌握记录"
         verbose_name_plural = "掌握记录"
         unique_together = ['user', 'course_id', 'kp_id']
+
+
+class KnowledgeQuizAttempt(models.Model):
+    """Server-held answer key and result for one knowledge-point assessment."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    course_id = models.CharField(max_length=50)
+    kp_id = models.CharField(max_length=50)
+    kp_name = models.CharField(max_length=200)
+    questions = models.JSONField()
+    answers = models.JSONField(default=list)
+    score = models.PositiveSmallIntegerField(null=True)
+    passed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True)
 
 
 # 学习徽章

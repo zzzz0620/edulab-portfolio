@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from .view_modules import node_learning
 
 urlpatterns = [
     # 首页
@@ -106,6 +107,8 @@ urlpatterns = [
     # 掌握度
     path('mastery/toggle/', views.toggle_mastery, name='toggle_mastery'),
     path('mastery/my/', views.get_my_mastery, name='get_my_mastery'),
+    path('study/node/start/', node_learning.start, name='node_quiz_start'),
+    path('study/node/submit/', node_learning.submit, name='node_quiz_submit'),
     path('mastery/stats/', views.mastery_stats, name='mastery_stats'),
     path('mastery/plan/', views.generate_plan, name='generate_plan'),
     path('mastery/plan/stream/', views.generate_plan_stream, name='generate_plan_stream'),

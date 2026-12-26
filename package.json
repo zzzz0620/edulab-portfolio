@@ -3,6 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "description": "Static internship portfolio and source-backed education demos",
-  "scripts": {"test": "node tests/browser.cjs"},
+  "scripts": {"test": "node tests/browser.cjs && node tests/teaching.cjs && node tests/node-learning.cjs"},
   "devDependencies": {"playwright": "1.62.1"}
 }

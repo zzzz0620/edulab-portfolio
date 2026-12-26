@@ -1,0 +1,14 @@
+Django>=5.2,<6.1
+neo4j>=5.28,<7
+python-pptx>=1.0,<2
+python-docx>=1.1,<2
+Pillow>=11,<13
+python-dotenv>=1,<2
+requests>=2.32,<3
+pdfplumber>=0.11,<1
+PyPDF2>=3,<4
+edge-tts>=6,<8
+dashscope>=1.20,<2
+jieba>=0.42,<1
+rank-bm25>=0.2,<1
+waitress>=3,<4

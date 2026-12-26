@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+
+{% block title %}{{ task.title }} - 任务{% endblock %}
+
+{% block extra_head %}
+<style>
+    .td-wrap { max-width: 1200px; margin: 0 auto; }
+    .td-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 1rem;
+        margin-bottom: 0.8rem;
+    }
+    .td-q {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.6rem;
+        margin-bottom: 0.6rem;
+        background: var(--bg-card);
+    }
+    .td-q label { display: block; font-size: 0.9rem; margin: 2px 0; }
+
+    /* 左右分栏：左工具台 + 右做题界面 */
+    .td-layout { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+    .td-tool { flex: 0 0 260px; max-width: 100%; position: sticky; top: 1rem; }
+    .td-main { flex: 1; min-width: 0; }
+    .td-tool-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 0.85rem;
+        margin-bottom: 0.8rem;
+    }
+    .td-tool-title { font-weight: 700; margin-bottom: 6px; font-size: 0.95rem; }
+    .td-info-row { display: flex; justify-content: space-between; gap: 8px; font-size: 0.82rem; padding: 3px 0; color: var(--text-secondary); }
+    .td-info-row b { color: var(--text-primary); }
+    .td-sheet { display: flex; flex-wrap: wrap; gap: 6px; }
+    .td-sheet-btn {
+        width: 34px; height: 34px; border-radius: 8px;
+        border: 1px solid var(--border); background: var(--bg-secondary);
+        color: var(--text-primary); font-size: 0.82rem; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s;
+    }
+    .td-sheet-btn:hover { border-color: var(--accent-blue); transform: translateY(-1px); }
+    .td-sheet-btn.answered { background: var(--accent-green); color: #fff; border-color: var(--accent-green); }
+    @media (max-width: 900px) { .td-tool { position: static; flex: 1 1 100%; order: 2; } .td-main { order: 1; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-3 td-wrap">
+    <div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
+        {% if is_teacher %}
+        <a href="/class/{{ room.id }}/space/" class="btn btn-doodle btn-teal btn-sm" style="text-decoration:none;">← 返回班级空间</a>
+        {% else %}
+        <a href="/student/?view=class" class="btn btn-doodle btn-teal btn-sm" style="text-decoration:none;">← 返回我的班级</a>
+        {% endif %}
+        <h4 style="margin:0;">{{ task.title }}
+            <span class="id-badge" style="font-size:0.85rem;">{{ task.get_task_type_display }}</span>
+            {% if not task.is_published %}<span style="font-size:0.75rem;color:var(--text-muted);">🕓 草稿</span>{% endif %}
+        </h4>
+    </div>
+
+    <div class="td-card">
+        <div style="font-size:0.85rem;color:var(--text-muted);">
+            📚 {{ task.course.name }} · 👨‍🏫 {{ task.teacher.username }} · 创建 {{ task.created_at|date:"Y-m-d H:i" }}
+        </div>
+        {% if task.description %}<div style="margin-top:0.5rem;">📝 {{ task.description }}</div>{% endif %}
+        {% if task.deadline %}
+        <div style="margin-top:0.4rem;color:var(--accent-orange);">⏰ 截止时间：{{ task.deadline|date:"Y-m-d H:i" }}</div>
+        {% endif %}
+        {% if task.attachment %}
+        <div style="margin-top:0.4rem;">📎 附件：<a href="{{ task.attachment.url }}" target="_blank">{{ task.attachment_name }}</a></div>
+        {% endif %}
+    </div>
+
+    {% if is_teacher %}
+    <div class="td-card" style="background:linear-gradient(135deg,rgba(139,92,246,0.10),rgba(59,130,246,0.10));border-color:rgba(139,92,246,0.35);">
+        <div style="font-weight:700;color:#8b5cf6;">👨‍🏫 教师管理</div>
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-top:2px;">发布任务 · 发布答案 · 批改学生提交</div>
+    </div>
+    {% else %}
+    <div class="td-card" style="background:linear-gradient(135deg,rgba(59,130,246,0.10),rgba(16,185,129,0.10));border-color:rgba(59,130,246,0.35);">
+        <div style="font-weight:700;color:var(--accent-blue);">📝 学生作答</div>
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-top:2px;">请先完成题目并提交；教师发布答案后才可查看标准答案</div>
+    </div>
+    {% endif %}
+    <div class="td-layout">
+        <div class="td-tool" id="taskTool"></div>
+        <div class="td-main" id="taskContent"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const TASK_ID = {{ task.id }};
+const IS_TEACHER = {{ is_teacher|yesno:"true,false" }};
+const TASK = {{ task_json|safe }};
+const MY_SUB = {{ my_submission_json|safe }};
+
+function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
+function typeLabel(t) {
+    return { single: '单选', multiple: '多选', judge: '判断', fill: '填空', short: '简答' }[t] || t;
+}
+
+function fmtAnswer(a) {
+    if (Array.isArray(a)) return a.join(', ');
+    if (a === null || a === undefined) return '';
+    return String(a);
+}
+
+function renderQuestions(showAnswer) {
+    const qs = TASK.questions || [];
+    if (!qs.length) return '<div style="color:var(--text-muted);">无题目</div>';
+    let html = '';
+    qs.forEach((q, i) => {
+        html += '<div class="td-q" id="question-' + i + '">';
+        html += '<div style="font-weight:600;">' + (i + 1) + '. [' + typeLabel(q.type) + '] ' + esc(q.stem)
+             + ' <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">(' + (q.score || 0) + '分)</span></div>';
+        if (showAnswer && q.answer !== undefined) {
+            html += '<div style="font-size:0.8rem;color:var(--accent-green);margin-top:4px;">✅ 参考答案：' + esc(fmtAnswer(q.answer)) + '</div>';
+        }
+        if (q.type === 'single' || q.type === 'multiple') {
+            const inType = q.type === 'single' ? 'radio' : 'checkbox';
+            (q.options || []).forEach(o => {
+                html += '<label>';
+                if (!showAnswer) html += '<input type="' + inType + '" name="q_' + i + '" value="' + esc(o.key) + '" style="margin-right:6px;" onchange="markAnswered(this)">';
+                html += esc(o.key) + '. ' + esc(o.text) + '</label>';
+            });
+        } else if (q.type === 'judge') {
+            if (!showAnswer) {
+                html += '<div style="margin-top:4px;">';
+                html += '<label style="display:inline-block;margin-right:14px;"><input type="radio" name="q_' + i + '" value="对" onchange="markAnswered(this)"> 对</label>';
+                html += '<label style="display:inline-block;"><input type="radio" name="q_' + i + '" value="错" onchange="markAnswered(this)"> 错</label>';
+                html += '</div>';
+            }
+        } else if (q.type === 'fill') {
+            if (!showAnswer) html += '<input class="form-control input-doodle" id="fill_' + i + '" placeholder="填写答案" style="margin-top:4px;" oninput="markAnswered(this)">';
+        } else if (q.type === 'short') {
+            if (!showAnswer) html += '<textarea class="form-control input-doodle" id="short_' + i + '" rows="3" placeholder="请作答..." style="margin-top:4px;" oninput="markAnswered(this)"></textarea>';
+        }
+        html += '</div>';
+    });
+    return html;
+}
+
+function collectAnswers() {
+    const qs = TASK.questions || [];
+    const answers = {};
+    qs.forEach((q, i) => {
+        if (q.type === 'single' || q.type === 'judge') {
+            const sel = document.querySelector('input[name="q_' + i + '"]:checked');
+            answers[i] = sel ? sel.value : '';
+        } else if (q.type === 'multiple') {
+            const sels = document.querySelectorAll('input[name="q_' + i + '"]:checked');
+            answers[i] = Array.from(sels).map(x => x.value);
+        } else if (q.type === 'fill') {
+            answers[i] = document.getElementById('fill_' + i).value.trim();
+        } else if (q.type === 'short') {
+            answers[i] = document.getElementById('short_' + i).value.trim();
+        }
+    });
+    return answers;
+}
+
+function renderSubmission() {
+    let html = '<div class="td-card">';
+    html += '<h5 style="margin-top:0;">📄 我的提交</h5>';
+    html += '<div style="font-size:0.85rem;color:var(--text-muted);">提交时间：' + esc(MY_SUB.submitted_at || '') + '</div>';
+    if (MY_SUB.graded) {
+        html += '<div style="font-size:1.3rem;font-weight:700;color:var(--accent-orange);margin-top:0.4rem;">得分：' + (MY_SUB.score === null ? '—' : MY_SUB.score + '分') + '</div>';
+    } else {
+        html += '<div style="margin-top:0.4rem;">⏳ 已提交，等待批改</div>';
+    }
+    if (MY_SUB.attachment) html += '<div style="margin-top:0.4rem;"><a href="' + esc(MY_SUB.attachment) + '" target="_blank">📎 我的作答文件</a></div>';
+    if (MY_SUB.feedback) html += '<div style="margin-top:0.5rem;white-space:pre-wrap;">💬 ' + esc(MY_SUB.feedback) + '</div>';
+    html += '</div>';
+    if (TASK.answer_published && (TASK.questions || []).length) {
+        html += '<div class="td-card"><h5>🔑 标准答案</h5>' + renderQuestions(true) + '</div>';
+    }
+    return html;
+}
+
+// ===== 工具台（左侧栏） =====
+function clearTool() {
+    const tool = document.getElementById('taskTool');
+    if (tool) tool.innerHTML = '';
+}
+
+function renderToolbench(showSheet) {
+    const tool = document.getElementById('taskTool');
+    if (!tool) return;
+    const qs = TASK.questions || [];
+    const totalScore = qs.reduce((s, q) => s + (Number(q.score) || 0), 0);
+    let html = '<div class="td-tool-card">'
+        + '<div class="td-tool-title">🛠 工具台</div>'
+        + '<div class="td-info-row"><span>📚 课程</span><b>' + esc(TASK.course_name || '') + '</b></div>'
+        + '<div class="td-info-row"><span>📋 题目</span><b>' + qs.length + ' 题</b></div>'
+        + '<div class="td-info-row"><span>🎯 总分</span><b>' + totalScore + ' 分</b></div>'
+        + '<div class="td-info-row"><span>✅ 已答</span><b><span id="sheetAnswered">0</span> / ' + qs.length + '</b></div>'
+        + '</div>';
+    if (showSheet && qs.length) {
+        html += '<div class="td-tool-card">'
+            + '<div class="td-tool-title">📝 答题卡</div>'
+            + '<div class="td-sheet">';
+        qs.forEach((q, i) => {
+            html += '<button class="td-sheet-btn" id="sheet-' + i + '" onclick="jumpToQuestion(' + i + ')">' + (i + 1) + '</button>';
+        });
+        html += '</div>'
+            + '<div style="font-size:0.74rem;color:var(--text-muted);margin-top:6px;">绿色 = 已作答，点击跳转对应题</div>'
+            + '</div>';
+    }
+    tool.innerHTML = html;
+}
+
+function jumpToQuestion(i) {
+    const el = document.getElementById('question-' + i);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function markAnswered(el) {
+    const name = el.getAttribute('name') || '';
+    if (name.indexOf('q_') !== 0) return;
+    const idx = name.substring(2);
+    const btn = document.getElementById('sheet-' + idx);
+    let answered = false;
+    if (el.type === 'radio') {
+        answered = !!document.querySelector('input[name="' + name + '"]:checked');
+    } else if (el.type === 'checkbox') {
+        answered = document.querySelectorAll('input[name="' + name + '"]:checked').length > 0;
+    } else {
+        answered = el.value.trim() !== '';
+    }
+    if (btn) {
+        if (answered) btn.classList.add('answered'); else btn.classList.remove('answered');
+    }
+    updateSheetCount();
+}
+
+function updateSheetCount() {
+    const cnt = document.querySelectorAll('.td-sheet-btn.answered').length;
+    const el = document.getElementById('sheetAnswered');
+    if (el) el.textContent = cnt;
+}
+
+function renderStudentBody() {
+    const el = document.getElementById('taskContent');
+    if (!TASK.is_published) {
+        clearTool();
+        el.innerHTML = '<div class="td-card" style="text-align:center;color:var(--text-muted);">任务尚未发布</div>';
+        return;
+    }
+    if (MY_SUB) { clearTool(); el.innerHTML = renderSubmission(); return; }
+    if (TASK.deadline_passed) {
+        clearTool();
+        el.innerHTML = '<div class="td-card" style="text-align:center;color:var(--accent-orange);">⏰ 已超过截止时间，无法提交</div>';
+        return;
+    }
+    if (TASK.task_type === 'doc') {
+        clearTool();
+        el.innerHTML = '<div class="td-card" style="text-align:center;color:var(--text-muted);padding:2rem;">📖 请阅读上方资料/附件完成学习</div>';
+        return;
+    }
+    if (TASK.task_type === 'quiz') {
+        renderToolbench(true);
+        el.innerHTML = '<div class="td-card"><h5>📝 在线测验</h5>' + renderQuestions(false) + '</div>'
+            + '<div style="text-align:center;margin-bottom:1rem;"><button class="btn btn-doodle btn-pink" onclick="submitQuiz()">✅ 提交</button></div>';
+        return;
+    }
+    // homework
+    renderToolbench(true);
+    el.innerHTML = '<div class="td-card"><h5>📤 提交作业</h5>'
+        + ((TASK.questions || []).length ? renderQuestions(false) : '')
+        + '<div style="margin-top:0.8rem;"><div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">上传作答文件（可选）</div>'
+        + '<input type="file" id="hwFile" style="margin-bottom:8px;"></div>'
+        + '<button class="btn btn-doodle btn-pink" onclick="submitHomework()">✅ 提交作业</button></div>';
+}
+
+function submitQuiz() {
+    const fd = new FormData();
+    fd.append('answers_json', JSON.stringify(collectAnswers()));
+    fetch('/task/' + TASK_ID + '/submit/', {
+        method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') }, body: fd
+    })
+    .then(res => res.json())
+    .then(r => { if (r.ok) location.reload(); else alert(r.error || '提交失败'); })
+    .catch(err => alert('提交失败: ' + err.message));
+}
+
+function submitHomework() {
+    const answers = (TASK.questions || []).length ? collectAnswers() : {};
+    const fd = new FormData();
+    fd.append('answers_json', JSON.stringify(answers));
+    const f = document.getElementById('hwFile').files[0];
+    if (f) fd.append('attachment', f);
+    fetch('/task/' + TASK_ID + '/submit/', {
+        method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') }, body: fd
+    })
+    .then(res => res.json())
+    .then(r => { if (r.ok) location.reload(); else alert(r.error || '提交失败'); })
+    .catch(err => alert('提交失败: ' + err.message));
+}
+
+// ===== 教师端 =====
+function renderTeacherBody() {
+    const el = document.getElementById('taskContent');
+    clearTool();
+    let html = '<div class="td-card" style="display:flex;gap:8px;flex-wrap:wrap;">';
+    if (!TASK.is_published) html += '<button class="btn btn-doodle btn-pink btn-sm" onclick="tAction(\'publish\')">🚀 发布</button>';
+    html += '<button class="btn btn-doodle btn-teal btn-sm" onclick="tAction(\'publish_answer\')">🔑 ' + (TASK.answer_published ? '答案已发布' : '发布答案') + '</button>';
+    html += '<button class="btn btn-doodle btn-sm" style="background:rgba(239,68,68,0.08);color:#ef4444;border-color:#ef4444;" onclick="delTask()">🗑 删除任务</button>';
+    html += '</div>';
+    if (TASK.task_type === 'quiz' && (TASK.questions || []).length) {
+        html += '<div class="td-card"><h5>📝 试题与参考答案</h5>' + renderQuestions(true) + '</div>';
+    }
+    html += '<div class="td-card"><h5>📊 学生提交情况</h5><div id="subList"></div></div>';
+    el.innerHTML = html;
+    loadSubs();
+}
+
+function loadSubs() {
+    const el = document.getElementById('subList');
+    el.innerHTML = '<div style="color:var(--text-muted);">加载中...</div>';
+    fetch('/task/' + TASK_ID + '/submissions/')
+    .then(res => res.json())
+    .then(r => {
+        const submitted = r.submitted || [];
+        const unsubmitted = r.unsubmitted || [];
+        let html = '<div style="font-size:0.8rem;margin-bottom:6px;"><b>已提交 ' + submitted.length + '</b> 人 · 未提交 ' + unsubmitted.length + ' 人</div>';
+        submitted.forEach(s => {
+            const gradeBy = s.graded_by === 'ai' ? 'AI' : (s.graded_by === 'teacher' ? '手动' : (s.graded_by === 'auto' ? '自动' : ''));
+            html += '<div style="border:1px solid var(--border);border-radius:6px;padding:0.5rem;margin-bottom:0.5rem;background:rgba(0,0,0,0.03);">'
+                + '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;font-size:0.85rem;">'
+                + '<span>👤 ' + esc(s.student) + ' <span style="color:var(--text-muted);font-size:0.7rem;">' + esc(s.submitted_at || '') + '</span></span>'
+                + '<span>' + (s.graded ? '✅ ' + (s.score === null ? '' : s.score + '分') : '⏳ 待批改') + (gradeBy ? ' <span style="color:var(--text-muted);font-size:0.7rem;">(' + gradeBy + ')</span>' : '') + '</span>'
+                + '</div>'
+                + (s.attachment ? '<div style="font-size:0.75rem;"><a href="' + esc(s.attachment) + '" target="_blank">📎 下载作答附件</a></div>' : '')
+                + (s.feedback ? '<div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">💬 ' + esc(s.feedback) + '</div>' : '')
+                + '<div style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap;">'
+                + '<button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="gradeAI(' + s.student_id + ')">🤖 AI 批改</button>'
+                + '<input type="number" id="gscore-' + s.student_id + '" placeholder="分数" step="0.5" class="form-control input-doodle" style="width:70px;" value="' + (s.score === null ? '' : s.score) + '">'
+                + '<input type="text" id="gfb-' + s.student_id + '" placeholder="评语" class="form-control input-doodle" style="width:160px;">'
+                + '<button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="gradeManual(' + s.student_id + ')">✍️ 保存评分</button>'
+                + '</div></div>';
+        });
+        if (unsubmitted.length) {
+            html += '<div style="font-size:0.8rem;color:var(--text-muted);">未提交：' + unsubmitted.map(u => esc(u.student)).join('、') + '</div>';
+        }
+        el.innerHTML = html;
+    })
+    .catch(() => { el.innerHTML = '<div style="color:var(--accent-red);">加载失败</div>'; });
+}
+
+function tAction(action) {
+    fetch('/task/' + TASK_ID + '/' + action + '/', { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') } })
+    .then(res => res.json())
+    .then(r => { if (r.ok) location.reload(); else alert(r.error || '操作失败'); })
+    .catch(err => alert('请求失败: ' + err.message));
+}
+
+function delTask() {
+    if (!confirm('确认删除该任务？学生提交也会一并删除。')) return;
+    fetch('/task/' + TASK_ID + '/delete/', { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') } })
+    .then(res => res.json())
+    .then(r => { if (r.ok) location.href = '/class/' + TASK.classroom_id + '/space/'; else alert(r.error || '删除失败'); })
+    .catch(err => alert('请求失败: ' + err.message));
+}
+
+function gradeAI(studentId) {
+    fetch('/task/' + TASK_ID + '/grade_ai/', {
+        method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ student_id: studentId })
+    })
+    .then(res => res.json())
+    .then(r => { if (r.ok) loadSubs(); else alert(r.error || '批改失败'); })
+    .catch(err => alert('请求失败: ' + err.message));
+}
+
+function gradeManual(studentId) {
+    const score = document.getElementById('gscore-' + studentId).value.trim();
+    const feedback = document.getElementById('gfb-' + studentId).value.trim();
+    if (!score) { alert('请输入分数'); return; }
+    fetch('/task/' + TASK_ID + '/grade_manual/', {
+        method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ student_id: studentId, score: score, feedback: feedback })
+    })
+    .then(res => res.json())
+    .then(r => { if (r.ok) loadSubs(); else alert(r.error || '保存失败'); })
+    .catch(err => alert('请求失败: ' + err.message));
+}
+
+// ===== 入口 =====
+if (IS_TEACHER) renderTeacherBody();
+else renderStudentBody();
+</script>
+{% endblock %}

@@ -1,0 +1,342 @@
+{% extends "base.html" %}
+
+{% block title %}{{ room.name }} - 班级空间{% endblock %}
+
+{% block extra_head %}
+<style>
+    .space-header {
+        background: var(--bg-card);
+        border-bottom: 1px solid rgba(0,136,204,0.3);
+        padding: 0.7rem 1rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    .space-header h4 { font-family: inherit; color: var(--text-primary); margin: 0; }
+    .space-section {
+        margin-bottom: 1.5rem;
+    }
+    .section-title {
+        font-family: inherit;
+        font-size: 1.1rem;
+        color: var(--text-primary);
+        margin-bottom: 0.6rem;
+        letter-spacing: 1px;
+    }
+
+    /* 资料卡片 */
+    .doc-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.5rem 0.8rem;
+        background: var(--bg-card);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        margin-bottom: 0.4rem;
+        font-size: 0.9rem;
+    }
+
+    /* 讨论区 — 微信风格气泡 */
+    .post-list {
+        max-height: 480px;
+        overflow-y: auto;
+        margin-bottom: 1rem;
+        padding: 0.25rem 0.15rem;
+        background: var(--bg-input, #f2f3f5);
+        border-radius: var(--radius-sm);
+    }
+
+    /* 学习任务列表 — 固定高度，超出滚轮上下滚动 */
+    .task-list {
+        max-height: 320px;
+        overflow-y: auto;
+        margin-bottom: 0.5rem;
+        padding-right: 0.25rem;
+    }
+    .msg-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin: 0.4rem 0.6rem 0.9rem;
+    }
+    .msg-row.self { flex-direction: row-reverse; }
+    .msg-avatar {
+        width: 38px; height: 38px; border-radius: 7px; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 700; font-size: 1rem; color: #fff;
+        background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+        user-select: none;
+    }
+    .msg-avatar.teacher { background: linear-gradient(135deg, #f59e0b, #ef4444); }
+    .msg-bubble { max-width: 74%; display: flex; flex-direction: column; }
+    .msg-row.self .msg-bubble { align-items: flex-end; }
+    .msg-meta {
+        font-size: 0.72rem; color: var(--text-secondary);
+        margin-bottom: 2px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+    }
+    .msg-row.self .msg-meta { justify-content: flex-end; }
+    .msg-name { font-weight: 700; font-family: inherit; }
+    .msg-name.teacher { color: var(--accent-orange); }
+    .teacher-badge {
+        font-size: 0.66rem; background: var(--accent-orange); color: #fff;
+        padding: 1px 6px; border-radius: 8px; font-weight: 600; line-height: 1.2;
+    }
+    .msg-time { color: var(--text-muted); }
+    .msg-bubble-inner {
+        padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.9rem; line-height: 1.55;
+        background: var(--bg-card, #fff); color: var(--text-primary, #1f2937);
+        border: 1px solid var(--border); word-break: break-word; white-space: pre-wrap;
+    }
+    .msg-row.self .msg-bubble-inner { background: rgba(0,136,204,0.12); border-color: rgba(0,136,204,0.35); color: var(--text-primary); }
+    .msg-row.teacher:not(.self) .msg-bubble-inner { background: #fff7e6; border-color: #f5c451; }
+
+    .post-input-row {
+        display: flex;
+        gap: 0.5rem;
+    }
+    .post-input-row textarea {
+        flex: 1;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        padding: 0.5rem 0.8rem;
+        font-size: 0.9rem;
+        background: var(--bg-card);
+        resize: none;
+        font-family: inherit;
+    }
+    .post-input-row textarea:focus {
+        border-color: var(--accent-cyan);
+        outline: none;
+    }
+
+    @media (max-width: 768px) {
+        .space-header { flex-direction: column; align-items: flex-start; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="space-header">
+    <div style="display:flex;align-items:center;gap:12px;">
+        <a href="javascript:history.back()" class="btn btn-doodle btn-teal btn-sm" style="padding:0.25rem 1rem;">← 返回</a>
+        <h4>🏫 {{ room.name }} · <span class="id-badge" style="font-size:1rem;">{{ room.code }}</span></h4>
+    </div>
+    <span style="font-size:0.9rem;color:var(--text-muted);">
+        {{ room.teacher.username }}老师 · {{ member_count }} 人
+    </span>
+</div>
+
+<div class="container mt-3">
+    <div class="row g-3">
+        <!-- 左侧：讨论区 -->
+        <div class="col-lg-7">
+            <div class="space-section">
+                <div class="section-title">💬 班级讨论</div>
+
+                <!-- 帖子列表 -->
+                <div class="post-list" id="postList">
+                    {% for p in posts %}
+                    <div class="msg-row{% if p.is_self %} self{% endif %}{% if p.is_teacher %} teacher{% endif %}">
+                        <div class="msg-avatar{% if p.is_teacher %} teacher{% endif %}">{{ p.author_name|first }}</div>
+                        <div class="msg-bubble">
+                            <div class="msg-meta">
+                                <span class="msg-name{% if p.is_teacher %} teacher{% endif %}">{{ p.author_name }}</span>
+                                {% if p.is_teacher %}<span class="teacher-badge">👨‍🏫 老师</span>{% endif %}
+                                <span class="msg-time">{{ p.time|date:"m-d H:i" }}</span>
+                            </div>
+                            <div class="msg-bubble-inner">{{ p.content }}</div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div style="text-align:center;color:var(--text-muted);padding:2rem;">还没有讨论，来说点什么吧~</div>
+                    {% endfor %}
+                </div>
+
+                <!-- 发帖框 -->
+                <div class="post-input-row">
+                    <textarea id="postContent" rows="2" placeholder="输入内容..." maxlength="500"></textarea>
+                    <button class="btn btn-doodle btn-pink btn-sm" onclick="sendPost()" style="flex-shrink:0;">💬 发送</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧：任务 + 资料区 -->
+        <div class="col-lg-5">
+            <!-- 学习任务 -->
+            <div class="space-section mb-3">
+                <div class="section-title">📝 学习任务</div>
+                {% if tasks %}
+                <div class="task-list">
+                    {% for t in tasks %}
+                    <a href="/task/{{ t.id }}/page/?mode=teacher" style="text-decoration:none;color:inherit;display:block;border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.5rem 0.7rem;margin-bottom:0.4rem;background:var(--bg-card);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                            <span style="font-weight:600;font-size:0.9rem;">{{ t.title }}
+                                <span style="font-size:0.7rem;color:var(--accent-cyan);">{{ t.get_task_type_display }}</span>
+                            </span>
+                            <span style="font-size:0.7rem;color:var(--text-muted);">{{ t.created_at|date:"m-d H:i" }}</span>
+                        </div>
+                        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                            📚 {{ t.course.name }} · 👨‍🏫 {{ t.teacher.username }}
+                            {% if t.deadline %}<span style="margin-left:6px;color:var(--accent-orange);">⏰ 截止 {{ t.deadline|date:"m-d H:i" }}</span>{% endif %}
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                    <div style="text-align:center;color:var(--text-muted);padding:1rem;font-size:0.85rem;">暂无学习任务</div>
+                {% endif %}
+            </div>
+
+            <!-- 班级资料 -->
+            <div class="space-section">
+                <div class="section-title">📂 班级资料</div>
+
+                <div id="docList">
+                    <div style="text-align:center;color:var(--text-muted);padding:1rem;">加载中...</div>
+                </div>
+
+                {% if is_teacher %}
+                <div class="d-flex gap-2 mt-3 flex-wrap">
+                    <input type="file" id="classDocFile" style="display:none;" onchange="uploadClassDoc()">
+                    <button class="btn btn-doodle btn-teal btn-sm" onclick="document.getElementById('classDocFile').click()">📤 上传资料</button>
+                    <span style="font-size:0.8rem;color:var(--text-muted);">PDF/Word/TXT · 最大20MB</span>
+                </div>
+                {% endif %}
+
+                <!-- 排行榜 -->
+                <div class="space-section mt-3">
+                    <div class="section-title">🏆 学习排行榜</div>
+                    <div id="leaderboard" style="font-size:0.85rem;color:var(--text-muted);">加载中...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const ROOM_ID = {{ room.id }};
+
+// 加载资料
+function loadDocs() {
+    fetch('/class/' + ROOM_ID + '/docs/')
+    .then(res => res.json())
+    .then(data => {
+        const el = document.getElementById('docList');
+        if (!data.documents || data.documents.length === 0) {
+            el.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:1rem;">暂无资料</div>';
+            return;
+        }
+        let html = '';
+        data.documents.forEach(d => {
+            html += `<div class="doc-item">
+                <span>📄 ${d.filename} <span style="font-size:0.75rem;color:var(--text-muted);">${d.time}</span></span>
+                <a href="${d.url}" class="btn-inline btn-inline-yes" style="text-decoration:none;font-size:0.75rem;" download>下载</a>
+            </div>`;
+        });
+        el.innerHTML = html;
+    })
+    .catch(() => { document.getElementById('docList').innerHTML = '<span style="color:var(--text-muted);">加载失败</span>'; });
+}
+
+// HTML 转义（防止讨论内容注入）
+function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// 发帖
+function sendPost() {
+    const content = document.getElementById('postContent').value.trim();
+    if (!content) return;
+    fetch('/class/' + ROOM_ID + '/post/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ content: content })
+    })
+    .then(res => res.json())
+    .then(r => {
+        if (r.msg && !r.msg.includes('成功')) { alert(r.msg); return; }
+        document.getElementById('postContent').value = '';
+        // 追加到列表（自己发的 → 靠右绿色气泡；老师额外带徽章）
+        const list = document.getElementById('postList');
+        const empty = list.querySelector('div[style]');
+        if (empty) empty.remove();
+        const t = r.post.is_teacher;
+        list.insertAdjacentHTML('beforeend',
+            `<div class="msg-row self${t ? ' teacher' : ''}">
+                <div class="msg-avatar${t ? ' teacher' : ''}">${esc((r.post.author || '?').charAt(0))}</div>
+                <div class="msg-bubble">
+                    <div class="msg-meta">
+                        <span class="msg-name${t ? ' teacher' : ''}">${esc(r.post.author)}</span>
+                        ${t ? '<span class="teacher-badge">👨‍🏫 老师</span>' : ''}
+                        <span class="msg-time">${esc(r.post.time)}</span>
+                    </div>
+                    <div class="msg-bubble-inner">${esc(r.post.content)}</div>
+                </div>
+            </div>`);
+        list.scrollTop = list.scrollHeight;
+    })
+    .catch(err => alert('发送失败: ' + err.message));
+}
+
+// 上传资料
+function uploadClassDoc() {
+    const file = document.getElementById('classDocFile').files[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    fetch('/class/' + ROOM_ID + '/upload/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: formData
+    })
+    .then(res => res.json())
+    .then(r => {
+        showToast(r.msg || '完成', !r.msg || r.msg.includes('失败'));
+        if (r.msg && r.msg.includes('成功')) loadDocs();
+    })
+    .catch(err => showToast('上传失败: ' + err.message, true));
+    document.getElementById('classDocFile').value = '';
+}
+
+// 排行榜
+function loadLeaderboard() {
+    fetch('/class/' + ROOM_ID + '/leaderboard/')
+    .then(r => r.json())
+    .then(d => {
+        if (!d.rankings || !d.rankings.length) {
+            document.getElementById('leaderboard').innerHTML = '暂无数据';
+            return;
+        }
+        const medals = {1:'🥇',2:'🥈',3:'🥉'};
+        let html = '';
+        d.rankings.forEach((r,i) => {
+            html += `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--border);">
+                <span style="font-size:1.2rem;min-width:28px;text-align:center;">${medals[r.rank]||r.rank}</span>
+                <span style="flex:1;font-weight:600;">${r.username}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);">${r.points}分</span>
+                <span style="font-size:0.7rem;color:var(--accent-cyan);">📚${r.mastered}</span>
+                <span style="font-size:0.7rem;color:var(--accent-orange);">💬${r.questions}</span>
+                <span style="font-size:0.7rem;color:var(--accent-pink);">📅${r.checkins}</span>
+            </div>`;
+        });
+        document.getElementById('leaderboard').innerHTML = html;
+    });
+}
+
+// 回车发送
+document.addEventListener('DOMContentLoaded', function() {
+    loadDocs();
+    loadLeaderboard();
+    document.getElementById('postContent').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendPost(); }
+    });
+});
+</script>
+{% endblock %}

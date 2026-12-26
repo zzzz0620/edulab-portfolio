@@ -1,0 +1,454 @@
+{% extends "base.html" %}
+
+{% block title %}我的 · 个人主页{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:1080px;padding-top:1.2rem;">
+
+    <!-- ===== 个人资料头部 ===== -->
+    <div class="op-card" style="padding:1.4rem 1.5rem;margin-bottom:1rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:center;background:linear-gradient(135deg,#eef4ff,#f6f1ff);border:1px solid rgba(59,130,246,0.15);">
+        <div id="profileAvatar" onclick="openAvatarPicker()" title="点击更换头像"
+             data-default="{% if role == 'admin' %}🛡️{% elif role == 'teacher' %}👩‍🏫{% else %}🧑‍🎓{% endif %}"
+             style="width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.2rem;
+                    background:linear-gradient(135deg,#06b6d4,#3b82f6,#8b5cf6);color:#fff;flex-shrink:0;cursor:pointer;overflow:hidden;">
+            {% if profile.avatar_image %}
+                <img src="{{ profile.avatar_image.url }}" style="width:100%;height:100%;object-fit:cover;">
+            {% elif profile.avatar %}
+                {{ profile.avatar }}
+            {% elif role == 'admin' %}🛡️{% elif role == 'teacher' %}👩‍🏫{% else %}🧑‍🎓{% endif %}
+        </div>
+        <div style="flex:1;min-width:220px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:1.35rem;font-weight:800;color:var(--text-primary);">{{ user.username }}</span>
+                <span class="id-badge">{{ role_display }}</span>
+                {% if profile.is_approved %}<span class="id-badge" style="color:var(--accent-green);border-color:rgba(16,185,129,0.3);">✅ 已审核</span>{% else %}<span class="id-badge" style="color:var(--accent-orange);border-color:rgba(245,158,11,0.3);">⏳ 待审核</span>{% endif %}
+                <span onclick="openSettings()" title="账号设置" style="cursor:pointer;font-size:1.1rem;color:var(--text-secondary);">⚙️</span>
+            </div>
+            <div style="font-size:0.85rem;color:var(--text-muted);margin-top:6px;">
+                📅 注册于 {{ user.date_joined|date:"Y-m-d" }} · 🌱 {{ level_name }} · ✨ {{ points }} 经验 · 🔥 连续打卡 {{ checkin_streak }} 天
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 统计卡片 ===== -->
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="op-card text-center" style="padding:1rem;background:linear-gradient(135deg,#ecfdf5,#ffffff);border:1px solid rgba(16,185,129,0.18);">
+                <div style="font-size:1.7rem;font-weight:800;color:var(--accent-green);">{{ total_mastered }}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">已掌握知识点</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="op-card text-center" style="padding:1rem;background:linear-gradient(135deg,#ecfeff,#ffffff);border:1px solid rgba(6,182,212,0.18);">
+                <div style="font-size:1.7rem;font-weight:800;color:var(--accent-cyan);">{{ total_practices }}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">练习/问答次数</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="op-card text-center" style="padding:1rem;background:linear-gradient(135deg,#fffbeb,#ffffff);border:1px solid rgba(245,158,11,0.18);">
+                <div style="font-size:1.7rem;font-weight:800;color:var(--accent-orange);">{{ badges_count }}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">获得徽章</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="op-card text-center" style="padding:1rem;background:linear-gradient(135deg,#f5f3ff,#ffffff);border:1px solid rgba(139,92,246,0.18);">
+                <div style="font-size:1.7rem;font-weight:800;color:var(--accent-purple);">{{ classrooms|length }}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">加入班级</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- ===== 我的班级 ===== -->
+        <div class="col-12 col-lg-5">
+            <div class="op-card" style="border-top:3px solid var(--accent-blue);">
+                <div class="card-header" style="border-left-color:var(--accent-blue);background:linear-gradient(90deg,rgba(59,130,246,0.07),transparent) !important;">🎒 我的班级</div>
+                <div class="card-body">
+                    {% if classrooms %}
+                        {% for r in classrooms %}
+                        <div class="kp-list-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span>
+                                <span class="id-badge">{{ r.code }}</span> <strong>{{ r.name }}</strong>
+                                {% if r.course_names %}<div style="font-size:0.75rem;color:var(--text-muted);">📚 {{ r.course_names|join:"、" }}</div>{% endif %}
+                            </span>
+                            <span style="display:flex;align-items:center;gap:8px;">
+                                <span style="font-size:0.75rem;color:var(--text-muted);">{{ r.teacher }}老师 · {{ r.count }}人</span>
+                                <a href="/class/{{ r.id }}/space/" class="btn-inline btn-inline-yes" style="text-decoration:none;">进入</a>
+                            </span>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div style="text-align:center;padding:1.5rem;color:var(--text-muted);">还没有加入任何班级~</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ===== 模型切换（AI 接口） ===== -->
+            <div class="op-card mt-3" style="border-top:3px solid var(--accent-purple);">
+                <div class="card-header" style="border-left-color:var(--accent-purple);background:linear-gradient(90deg,rgba(139,92,246,0.07),transparent) !important;">🤖 模型切换（AI 接口）
+                    <span style="font-weight:400;font-size:0.72rem;color:var(--text-muted);">切换后 AI 问答/出题/讲解均使用所选接口</span>
+                </div>
+                <div class="card-body">
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem 1rem;margin-bottom:0.9rem;">
+                        <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:0.85rem;">
+                            <input type="radio" name="llmProvider" value="default" {% if llm_provider == 'default' %}checked{% endif %} onchange="toggleLlmFields()">
+                            默认（DeepSeek）
+                        </label>
+                        <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:0.85rem;">
+                            <input type="radio" name="llmProvider" value="custom" {% if llm_provider == 'custom' %}checked{% endif %} onchange="toggleLlmFields()">
+                            自定义 API
+                        </label>
+                        <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:0.85rem;">
+                            <input type="radio" name="llmProvider" value="local" {% if llm_provider == 'local' %}checked{% endif %} onchange="toggleLlmFields()">
+                            本地模型
+                        </label>
+                    </div>
+
+                    <div id="llmFields" style="{% if llm_provider == 'default' %}display:none;{% endif %}">
+                        <div class="d-flex flex-column gap-2">
+                            <input id="llmBaseUrl" class="input-doodle w-100" placeholder="API 地址（如 https://api.openai.com 或 http://localhost:11434）" value="{{ llm_base_url }}">
+                            <input id="llmApiKey" class="input-doodle w-100" placeholder="API Key（本地模型可留空）" value="{{ llm_api_key }}">
+                            <input id="llmModel" class="input-doodle w-100" placeholder="模型名（如 gpt-4o / qwen2.5:7b）" value="{{ llm_model }}">
+                        </div>
+                        <div style="margin-top:0.6rem;font-size:0.75rem;color:var(--text-muted);background:var(--bg-secondary);border-radius:var(--radius-sm);padding:0.6rem 0.8rem;">
+                            💡 本地模型：先安装 <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> 并运行 <code>ollama run qwen2.5:7b</code>，地址填 <code>http://localhost:11434</code>，无需 API Key。
+                        </div>
+                    </div>
+
+                    <button class="btn btn-doodle btn-purple btn-sm w-100 mt-2" onclick="saveLlmConfig()">💾 保存模型配置</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 推荐视频 ===== -->
+        <div class="col-12 col-lg-7">
+            <div class="op-card" style="border-top:3px solid var(--accent-cyan);">
+                <div class="card-header" style="border-left-color:var(--accent-cyan);background:linear-gradient(90deg,rgba(6,182,212,0.07),transparent) !important;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                    <span>📺 推荐视频链接
+                        <span style="font-weight:400;font-size:0.78rem;color:var(--text-muted);">（{% if is_teacher %}教师推荐直接采用{% else %}学生推荐需教师审核{% endif %}）</span>
+                    </span>
+                    {% if is_teacher %}
+                    <button class="btn btn-doodle btn-blue btn-sm" onclick="openBiliSearch()" style="padding:0.18rem 0.7rem;font-size:0.75rem;margin:0;flex-shrink:0;">素材检索</button>
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    <!-- 提交表单 -->
+                    <div style="background:var(--bg-secondary);border-radius:var(--radius-sm);padding:0.8rem;margin-bottom:0.9rem;">
+                        <div class="row g-2">
+                            <div class="col-12 col-md-6">
+                                <select id="recCourse" class="input-doodle w-100" onchange="loadKps()"><option value="">请选择课程</option></select>
+                            </div>
+                            <div class="col-12">
+                                <div id="recKpBox" style="border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-secondary);max-height:240px;overflow-y:auto;padding:0.4rem 0.55rem;">
+                                    <span style="color:var(--text-muted);font-size:0.85rem;">请先选择课程</span>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <input id="recTitle" class="input-doodle w-100" placeholder="视频标题" maxlength="200">
+                            </div>
+                            <div class="col-12">
+                                <input id="recUrl" class="input-doodle w-100" placeholder="B站视频链接（https://…）" maxlength="500">
+                            </div>
+                            <div class="col-12">
+                                <input id="recRemark" class="input-doodle w-100" placeholder="推荐理由（可选）">
+                            </div>
+                        </div>
+                        <button class="btn btn-doodle btn-teal btn-sm w-100 mt-2" onclick="submitRec()">🚀 提交推荐</button>
+                    </div>
+
+                    <!-- 教师：待审核列表 -->
+                    {% if is_teacher %}
+                    <div style="font-weight:700;color:var(--text-primary);margin:0.6rem 0 0.3rem;">⏳ 待审核推荐</div>
+                    <div id="pendingList" style="margin-bottom:0.8rem;"><span style="color:var(--text-muted);font-size:0.85rem;">加载中...</span></div>
+                    {% endif %}
+
+                    <!-- 我的提交 -->
+                    <div style="font-weight:700;color:var(--text-primary);margin:0.6rem 0 0.3rem;">📝 我的提交</div>
+                    <div id="myRecList"><span style="color:var(--text-muted);font-size:0.85rem;">加载中...</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if is_teacher %}
+    <!-- B站素材检索弹窗（仅教师） -->
+    <div class="badge-overlay" id="biliOverlay" style="display:none;" onclick="if(event.target===this)closeBiliSearch()">
+        <div class="badge-panel" style="max-width:720px;">
+            <div class="badge-header">
+                <span>素材检索</span>
+                <button onclick="closeBiliSearch()">✕</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:0.8rem;">
+                <input id="biliKeyword" class="input-doodle w-100" placeholder="输入知识点关键词，如：Cache 替换算法"
+                       onkeydown="if(event.key==='Enter')biliSearch()">
+                <button id="biliSearchBtn" class="btn btn-doodle btn-blue btn-sm" onclick="biliSearch()" style="flex-shrink:0;">搜索候选素材</button>
+            </div>
+            <div id="biliResults" style="max-height:56vh;overflow-y:auto;">
+                <div style="text-align:center;padding:1rem;color:var(--text-muted);">请输入关键词，搜索 候选素材</div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// 课程下拉：只显示用户自己的课程（默认「请选择课程」占位，不自动选中）
+fetch('/course/my/')
+.then(r => r.json())
+.then(d => {
+    const sel = document.getElementById('recCourse');
+    const courses = d.courses || [];
+    let html = '<option value="">请选择课程</option>';
+    courses.forEach(c => {
+        html += `<option value="${c.neo4j_id}">${c.name}</option>`;
+    });
+    sel.innerHTML = html;
+}).catch(() => {});
+
+// 知识点选择：选课程后加载，按「大类（章节）」折叠展示，点开大类选具体知识点（支持多选）
+function loadKps() {
+    const courseId = document.getElementById('recCourse').value;
+    const box = document.getElementById('recKpBox');
+    if (!courseId) { box.innerHTML = '<span style="color:var(--text-muted);font-size:0.85rem;">请先选择课程</span>'; return; }
+    box.innerHTML = '<span style="color:var(--text-muted);font-size:0.85rem;">知识点加载中…</span>';
+    fetch('/study/kps/?course_id=' + encodeURIComponent(courseId))
+    .then(r => r.json())
+    .then(d => {
+        const kps = d.kps || [];
+        if (!kps.length) { box.innerHTML = '<span style="color:var(--text-muted);font-size:0.85rem;">该课程暂无知识点</span>'; return; }
+        const cats = {};
+        kps.forEach(k => { const c = k.category || '其他'; (cats[c] = cats[c] || []).push(k); });
+        // 大类按知识点数量降序（数量多的排前面，方便找）
+        const catNames = Object.keys(cats).sort((a, b) => cats[b].length - cats[a].length);
+        let html = '';
+        catNames.forEach((c, ci) => {
+            const items = cats[c];
+            const rows = items.map(k =>
+                `<label style="display:flex;align-items:flex-start;gap:6px;padding:0.22rem 0;font-size:0.85rem;cursor:pointer;color:var(--text-primary);">
+                    <input type="checkbox" class="recKpCheck" value="${esc(k.id)}" style="margin-top:3px;"> <span>${esc(k.name)}</span>
+                </label>`
+            ).join('');
+            html += `<div style="border-bottom:1px solid var(--border);">
+                <div onclick="toggleKpCat(${ci})" style="display:flex;align-items:center;justify-content:space-between;padding:0.45rem 0.25rem;cursor:pointer;font-weight:600;font-size:0.9rem;color:var(--text-primary);">
+                    <span>${esc(c)}（${items.length}）</span>
+                    <span id="kpCatArrow_${ci}" style="font-size:0.72rem;color:var(--text-muted);">▶</span>
+                </div>
+                <div id="kpCatBody_${ci}" style="display:none;padding:0 0.25rem 0.4rem;">${rows}</div>
+            </div>`;
+        });
+        box.innerHTML = html;
+    })
+    .catch(() => { box.innerHTML = '<span style="color:var(--text-muted);font-size:0.85rem;">知识点加载失败</span>'; });
+}
+
+// 展开/收起某个大类（章节）下的知识点
+function toggleKpCat(ci) {
+    const body = document.getElementById('kpCatBody_' + ci);
+    const arrow = document.getElementById('kpCatArrow_' + ci);
+    if (!body) return;
+    const open = body.style.display !== 'none';
+    body.style.display = open ? 'none' : 'block';
+    if (arrow) arrow.textContent = open ? '▶' : '▼';
+}
+
+// 收集当前已勾选的知识点 ID
+function getSelectedKpIds() {
+    return Array.from(document.querySelectorAll('#recKpBox .recKpCheck:checked')).map(cb => cb.value);
+}
+
+const STATUS_BADGE = {
+    pending: '<span class="id-badge" style="color:var(--accent-orange);border-color:rgba(245,158,11,0.3);">⏳ 待审核</span>',
+    approved: '<span class="id-badge" style="color:var(--accent-green);border-color:rgba(16,185,129,0.3);">✅ 已采用</span>',
+    rejected: '<span class="id-badge" style="color:var(--accent-red);border-color:rgba(239,68,68,0.3);">❌ 已拒绝</span>',
+};
+
+function esc(s) {
+    const d = document.createElement('div'); d.textContent = String(s == null ? '' : s); return d.innerHTML;
+}
+
+function recItemHtml(r, withActions) {
+    let html = `<div class="kp-list-item" style="margin-bottom:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div style="flex:1;min-width:0;">
+                <div style="font-weight:600;">${esc(r.title)} ${STATUS_BADGE[r.status] || ''}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin:2px 0;word-break:break-all;">
+                    <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent-teal);">${esc(r.url)}</a>
+                </div>
+                <div style="font-size:0.72rem;color:var(--text-muted);">
+                    📌 ${esc(r.kp_name || r.kp_id)}${r.remark ? ' · 💬' + esc(r.remark) : ''}
+                </div>
+                <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${esc(r.submitter || '')} · ${esc(r.created_at || '')}${r.reviewed_by ? ' · 审核：' + esc(r.reviewed_by) : ''}</div>
+            </div>`;
+    if (withActions) {
+        html += `<div style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;">
+            <button class="btn-inline btn-inline-yes" onclick="reviewRec(${r.id},'approve')">✓ 通过</button>
+            <button class="btn-inline btn-inline-no" onclick="reviewRec(${r.id},'reject')">✕ 拒绝</button>
+        </div>`;
+    }
+    html += `</div></div>`;
+    return html;
+}
+
+function loadRecommendations() {
+    fetch('/video/recommend/list/')
+    .then(r => r.json())
+    .then(d => {
+        const myEl = document.getElementById('myRecList');
+        const my = d.my || [];
+        myEl.innerHTML = my.length ? my.map(r => recItemHtml(r, false)).join('') :
+            '<div style="text-align:center;padding:1rem;color:var(--text-muted);">还没有提交过推荐~</div>';
+
+        const pEl = document.getElementById('pendingList');
+        if (pEl) {
+            const pending = d.pending || [];
+            pEl.innerHTML = pending.length ? pending.map(r => recItemHtml(r, true)).join('') :
+                '<div style="text-align:center;padding:0.8rem;color:var(--text-muted);">暂无待审核推荐 🎉</div>';
+        }
+    })
+    .catch(() => {});
+}
+
+function submitRec() {
+    const kpIds = getSelectedKpIds();
+    const body = new URLSearchParams({
+        course_id: document.getElementById('recCourse').value || '',
+        kp_ids: kpIds.join(','),
+        title: document.getElementById('recTitle').value.trim(),
+        url: document.getElementById('recUrl').value.trim(),
+        remark: document.getElementById('recRemark').value.trim(),
+    });
+    if (!body.get('course_id') || !kpIds.length || !body.get('title') || !body.get('url')) {
+        return showToast('请填写课程、知识点（可多选）、标题和链接~', true);
+    }
+    const csrf = getCookie('csrftoken');
+    fetch('/video/recommend/submit/', {method:'POST', headers:{'X-CSRFToken':csrf||''}, body:body})
+    .then(r => r.json())
+    .then(d => {
+        showToast(d.msg || d.error || '提交成功', !d.ok);
+        if (d.ok) {
+            document.getElementById('recTitle').value = '';
+            document.getElementById('recUrl').value = '';
+            document.getElementById('recRemark').value = '';
+            // 清空已勾选的知识点
+            document.querySelectorAll('#recKpBox .recKpCheck:checked').forEach(cb => cb.checked = false);
+            loadRecommendations();
+        }
+    })
+    .catch(e => showToast('提交失败: ' + e.message, true));
+}
+
+function reviewRec(id, action) {
+    const csrf = getCookie('csrftoken');
+    fetch('/video/recommend/review/', {method:'POST', headers:{'X-CSRFToken':csrf||''},
+        body: new URLSearchParams({id: id, action: action})})
+    .then(r => r.json())
+    .then(d => { showToast(d.msg || '操作成功', !d.ok); if (d.ok) loadRecommendations(); })
+    .catch(e => showToast('操作失败: ' + e.message, true));
+}
+
+loadRecommendations();
+
+{% if is_teacher %}
+// ===== B站素材检索（仅教师可见）=====
+let biliResults = [];
+
+function openBiliSearch() {
+    document.getElementById('biliKeyword').value = '';
+    document.getElementById('biliResults').innerHTML = '<div style="text-align:center;padding:1rem;color:var(--text-muted);">请输入关键词，搜索 候选素材</div>';
+    document.getElementById('biliOverlay').classList.add('show');
+}
+
+function closeBiliSearch() {
+    document.getElementById('biliOverlay').classList.remove('show');
+}
+
+function biliCardHtml(r, i) {
+    const cover = r.cover
+        ? `<img src="${esc(r.cover)}" style="width:96px;height:60px;object-fit:cover;border-radius:6px;flex-shrink:0;background:var(--bg-secondary);" onerror="this.style.display='none'">`
+        : '';
+    return `<div class="kp-list-item" style="display:flex;gap:10px;align-items:center;margin-bottom:8px;">
+        ${cover}
+        <div style="flex:1;min-width:0;">
+            <div style="font-weight:600;font-size:0.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.title)}">${esc(r.title)}</div>
+            <div style="font-size:0.72rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent-teal);">${esc(r.url)}</a>
+            </div>
+        </div>
+        <button class="btn-inline btn-inline-yes" style="flex-shrink:0;" onclick="fillRecFromBili(${i})">填入表单</button>
+    </div>`;
+}
+
+function biliSearch() {
+    const kw = document.getElementById('biliKeyword').value.trim();
+    const box = document.getElementById('biliResults');
+    const btn = document.getElementById('biliSearchBtn');
+    if (!kw) { showToast('请输入知识点关键词', true); return; }
+    // 防止连点导致重复/批量请求：请求进行中直接忽略
+    if (btn && btn.disabled) return;
+    if (btn) { btn.disabled = true; btn.textContent = '🔎 检索中…'; }
+    box.innerHTML = '<div style="text-align:center;padding:1rem;color:var(--text-muted);">🔎 检索中…</div>';
+    const csrf = getCookie('csrftoken');
+    fetch('/video/bilibili-search/', {method:'POST', headers:{'X-CSRFToken':csrf||''}, body:new URLSearchParams({keyword: kw})})
+    .then(r => r.json())
+    .then(d => {
+        biliResults = d.results || [];
+        if (!d.ok || !biliResults.length) {
+            box.innerHTML = '<div style="text-align:center;padding:1rem;color:var(--text-muted);">素材检索暂时不可用，请手动填写链接</div>';
+            if (d.error) showToast(d.error, true);
+            return;
+        }
+        box.innerHTML = biliResults.map(biliCardHtml).join('');
+    })
+    .catch(() => {
+        box.innerHTML = '<div style="text-align:center;padding:1rem;color:var(--text-muted);">素材检索暂时不可用，请手动填写链接</div>';
+    })
+    .finally(() => {
+        if (btn) { btn.disabled = false; btn.textContent = '搜索候选素材'; }
+    });
+}
+
+function fillRecFromBili(i) {
+    const r = biliResults[i];
+    if (!r) return;
+    document.getElementById('recTitle').value = r.title || '';
+    document.getElementById('recUrl').value = r.url || '';
+    closeBiliSearch();
+    showToast('已填入表单，请选择课程与知识点后提交推荐', false);
+}
+{% endif %}
+
+// ===== 模型切换 =====
+function currentProvider() {
+    const el = document.querySelector('input[name="llmProvider"]:checked');
+    return el ? el.value : 'default';
+}
+
+function toggleLlmFields() {
+    const show = currentProvider() !== 'default';
+    document.getElementById('llmFields').style.display = show ? 'block' : 'none';
+    // 本地模型不需要 API Key
+    const isLocal = currentProvider() === 'local';
+    document.getElementById('llmApiKey').placeholder = isLocal ? '（本地模型无需填写，系统自动填占位）' : 'API Key';
+}
+
+function saveLlmConfig() {
+    const provider = currentProvider();
+    const body = new URLSearchParams({
+        provider: provider,
+        api_key: document.getElementById('llmApiKey').value.trim(),
+        base_url: document.getElementById('llmBaseUrl').value.trim(),
+        model: document.getElementById('llmModel').value.trim(),
+    });
+    const csrf = getCookie('csrftoken');
+    fetch('/profile/llm-config/', {method:'POST', headers:{'X-CSRFToken':csrf||''}, body:body})
+    .then(r => r.json())
+    .then(d => showToast(d.msg || d.error || '保存成功', !d.ok))
+    .catch(e => showToast('保存失败: ' + e.message, true));
+}
+
+toggleLlmFields();
+</script>
+{% endblock %}

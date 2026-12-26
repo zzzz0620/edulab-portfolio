@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}📝 注册 - 知识图谱平台{% endblock %}
+
+{% block extra_head %}
+<style>
+    .auth-container {
+        min-height: 70vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem 0;
+    }
+    /* 从笔记本撕下来的纸 */
+    .auth-card {
+        background: var(--bg-card);
+        border-radius: 10px 18px 8px 16px;
+        box-shadow: var(--shadow-card);
+        border: 1px solid var(--border);
+        padding: 2.5rem 2rem 2rem;
+        width: 100%;
+        max-width: 440px;
+        transform: rotate(0.3deg);
+        position: relative;
+    }
+    .auth-card::before {
+        content: '';
+        position: absolute;
+        top: -6px;
+        left: 15px;
+        right: 15px;
+        height: 12px;
+        background: var(--bg-card);
+        clip-path: polygon(
+            0% 100%, 4% 0%, 8% 70%, 12% 30%, 16% 90%,
+            20% 20%, 24% 80%, 28% 10%, 32% 90%, 36% 40%,
+            40% 100%, 44% 0%, 48% 70%, 52% 30%, 56% 90%,
+            60% 20%, 64% 80%, 68% 10%, 72% 90%, 76% 40%,
+            80% 100%, 84% 0%, 88% 70%, 92% 30%, 96% 90%, 100% 50%
+        );
+    }
+    .auth-card::after {
+        content: '';
+        position: absolute;
+        top: -14px;
+        left: 50%;
+        transform: translateX(-50%) rotate(-2deg);
+        width: 45px;
+        height: 18px;
+        background: rgba(236,72,153,0.15);
+        border-radius: 2px;
+        opacity: 0.7;
+    }
+
+    .auth-icon {
+        font-size: 3rem;
+        text-align: center;
+        display: block;
+        margin-bottom: 0.3rem;
+    }
+    .auth-title {
+        font-family: 'KaiTi', '楷体', 'Noto Serif SC', serif;
+        text-align: center;
+        font-size: 1.8rem;
+        color: var(--text-primary);
+        margin-bottom: 1.5rem;
+        letter-spacing: 3px;
+    }
+    .auth-card label {
+        font-weight: 600;
+        font-family: 'KaiTi', '楷体', 'Noto Serif SC', serif;
+        color: var(--text-primary);
+        margin-bottom: 0.3rem;
+        font-size: 0.95rem;
+        letter-spacing: 1px;
+    }
+    .auth-card input, .auth-card select {
+        border-radius: 12px 16px 10px 14px;
+        border: 1px solid var(--border);
+        padding: 0.6rem 1rem;
+        font-size: 0.95rem;
+        background: var(--bg-card);
+        transition: all 0.25s;
+    }
+    .auth-card input:focus, .auth-card select:focus {
+        border-color: #06b6d4;
+        box-shadow: 3px 3px 0 rgba(110,198,202,0.15), 0 0 0 3px rgba(110,198,202,0.06);
+        outline: none;
+    }
+    .auth-card .errorlist {
+        list-style: none;
+        padding: 0;
+        margin: 0.3rem 0 0;
+        font-size: 0.85rem;
+        color: var(--accent-red);
+    }
+    .helptext {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        display: block;
+        margin-top: 0.25rem;
+    }
+    .auth-submit {
+        width: 100%;
+        padding: 0.65rem;
+        margin-top: 0.5rem;
+    }
+    .auth-footer {
+        text-align: center;
+        margin-top: 1.2rem;
+        font-family: 'KaiTi', '楷体', 'Noto Serif SC', serif;
+    }
+    .auth-footer a {
+        color: var(--accent-pink);
+        font-weight: 700;
+        text-decoration: none;
+        border-bottom: 2px dotted var(--accent-pink);
+    }
+    .auth-footer a:hover { color: #06b6d4; border-color: #06b6d4; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <span class="auth-icon">📝</span>
+        <h2 class="auth-title">加入我们吧~</h2>
+
+        <form method="post" action="{% url 'register' %}">
+            {% csrf_token %}
+
+            <div class="mb-3">
+                <label>👤 用户名</label>
+                {{ form.username }}
+                {% if form.username.errors %}
+                <ul class="errorlist">{% for e in form.username.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                {% endif %}
+            </div>
+
+            <div class="mb-3">
+                <label>🎭 注册身份</label>
+                {{ form.role }}
+                <span class="helptext">学生立即可用，老师需管理员审核~</span>
+                {% if form.role.errors %}
+                <ul class="errorlist">{% for e in form.role.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                {% endif %}
+            </div>
+
+            <div class="mb-3">
+                <label>🔒 密码</label>
+                {{ form.password1 }}
+                {% if form.password1.errors %}
+                <ul class="errorlist">{% for e in form.password1.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                {% endif %}
+            </div>
+
+            <div class="mb-3">
+                <label>🔒 确认密码</label>
+                {{ form.password2 }}
+                {% if form.password2.errors %}
+                <ul class="errorlist">{% for e in form.password2.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                {% endif %}
+            </div>
+
+            <button type="submit" class="btn btn-doodle btn-orange auth-submit">✏️ 注册</button>
+        </form>
+
+        <div class="auth-footer">
+            已有账号？<a href="{% url 'login' %}">🔐 去登录</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

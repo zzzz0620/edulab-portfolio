@@ -1,0 +1,31 @@
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Runtime data and environments
+.venv/
+venv/
+myenv/
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.sqlite3-*
+*.db
+*.log
+apps/*/data/
+apps/*/outputs/
+apps/*/media/
+apps/*/staticfiles/
+apps/*/chroma_db/
+apps/*/rag_store/
+node_modules/
+_site/
+test-results/
+playwright-report/
+.pytest_cache/
+.coverage
+.DS_Store
+.idea/
+.vscode/

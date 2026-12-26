@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+
+{% block title %}👥 用户管理{% endblock %}
+
+{% block extra_head %}
+<style>
+    .admin-container {
+        max-width: 850px;
+        margin: 1.5rem auto;
+        padding: 0 1rem;
+    }
+    .admin-card {
+        background: #FFFEFA;
+        border-radius: 14px 18px 12px 16px;
+        box-shadow: var(--sticker-shadow);
+        border: 2px solid var(--pencil-line);
+        overflow: hidden;
+        transform: rotate(-0.2deg);
+    }
+    .admin-card .card-header {
+        background: transparent;
+        padding: 0.8rem 1.2rem;
+        font-family: 'KaiTi', '楷体', 'Noto Serif SC', serif;
+        font-size: 1.2rem;
+        color: var(--pencil);
+        letter-spacing: 2px;
+        border-bottom: 2px dashed var(--crayon-purple);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    /* 统计条 */
+    .stat-bar { display: flex; gap: 10px; padding: 0.6rem 1.2rem; flex-wrap: wrap; border-bottom: 1px solid var(--pencil-line); }
+    .stat-item {
+        padding: 0.25rem 0.8rem; border-radius: 20px; font-size: 0.82rem; font-weight: 600;
+        font-family: 'KaiTi','楷体','Noto Serif SC',serif; cursor: pointer; border: 2px solid transparent;
+        transition: all 0.15s; user-select: none;
+    }
+    .stat-item:hover { transform: scale(1.04); }
+    .stat-item.active { border-color: var(--pencil); box-shadow: 2px 2px 0 rgba(74,55,40,0.12); }
+    .stat-all { background: #f0f0f0; }
+    .stat-pending { background: #FFF0E0; }
+    .stat-student { background: var(--crayon-green-light); }
+    .stat-teacher { background: var(--crayon-orange-light); }
+
+    /* 工具栏 */
+    .toolbar { display: flex; gap: 8px; padding: 0.5rem 1.2rem; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--pencil-line); }
+    .search-input {
+        flex: 1; min-width: 140px; padding: 0.35rem 0.7rem; border-radius: 20px;
+        border: 2px solid var(--pencil-line); font-family: inherit; font-size: 0.85rem;
+        background: #FFFEFA; outline: none;
+    }
+    .search-input:focus { border-color: var(--crayon-purple); }
+
+    /* 用户列表 */
+    .user-list { max-height: 55vh; overflow-y: auto; }
+    .user-row {
+        display: flex; align-items: center; gap: 10px; padding: 0.5rem 1.2rem;
+        border-bottom: 1px solid var(--pencil-line); transition: background 0.15s;
+    }
+    .user-row:hover { background: rgba(255,245,248,0.5); }
+    .user-row .chk { width: 18px; height: 18px; accent-color: var(--crayon-purple); cursor: pointer; flex-shrink: 0; }
+    .user-row .uname { font-weight: 600; min-width: 80px; font-size: 0.9rem; }
+    .user-row .uname .me { color: var(--crayon-pink); font-size: 0.7rem; font-weight: 400; }
+    .user-row .meta { flex: 1; font-size: 0.78rem; color: var(--pencil-light); }
+
+    .badge {
+        display: inline-block; padding: 0.15rem 0.6rem; border-radius: 12px 16px 10px 14px;
+        font-size: 0.75rem; font-weight: 600; font-family: 'KaiTi','楷体','Noto Serif SC',serif;
+        border: 1px solid var(--pencil-line);
+    }
+    .badge-student { background: var(--crayon-green-light); }
+    .badge-teacher { background: var(--crayon-orange-light); }
+    .badge-admin { background: var(--crayon-purple-light); }
+    .badge-approved { background: var(--crayon-green-light); }
+    .badge-pending { background: #FFF0E0; }
+
+    .btn-sm-doodle {
+        font-family: 'KaiTi','楷体','Noto Serif SC',serif; border-radius: 15px 20px 12px 17px;
+        padding: 0.25rem 0.8rem; font-size: 0.78rem; font-weight: 600;
+        border: 2px solid var(--pencil-line); cursor: pointer; transition: all 0.2s;
+        text-decoration: none; display: inline-block; background: #FFFEFA;
+        box-shadow: 2px 2px 0 rgba(74,55,40,0.1);
+    }
+    .btn-sm-doodle:hover { transform: scale(1.05); box-shadow: 3px 3px 0 rgba(74,55,40,0.15); }
+    .btn-approve { border-color: var(--crayon-green); color: var(--pencil); }
+    .btn-approve:hover { background: var(--crayon-green-light); }
+    .btn-delete { border-color: var(--crayon-red); color: var(--crayon-red); }
+    .btn-delete:hover { background: var(--crayon-red-light); }
+    .btn-batch { border-color: var(--crayon-green); background: var(--crayon-green-light); font-weight: 700; }
+
+    .empty-state { text-align: center; padding: 3rem 1rem; font-family: 'KaiTi','楷体','Noto Serif SC',serif; color: var(--pencil-light); }
+    .pending-dot { display: inline-block; width: 6px; height: 6px; background: #f59e0b; border-radius: 50%; margin-right: 3px; animation: blink 1.5s infinite; }
+    @keyframes blink { 50% { opacity: 0.3; } }
+
+    @media (max-width: 768px) {
+        .user-row { flex-wrap: wrap; }
+        .user-row .uname { min-width: 60px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="admin-container">
+    <div class="admin-card">
+        <div class="card-header">
+            <span>👥 用户管理</span>
+        </div>
+
+        <!-- 统计标签 -->
+        <div class="stat-bar">
+            <a href="?" class="stat-item stat-all {% if not current_role and not current_status %}active{% endif %}">
+                📋 全部 {{ total }}
+            </a>
+            <a href="?status=pending" class="stat-item stat-pending {% if current_status == 'pending' %}active{% endif %}">
+                ⏳ 待审核 {{ pending_count }}
+            </a>
+            <a href="?role=student" class="stat-item stat-student {% if current_role == 'student' %}active{% endif %}">
+                🎒 学生 {{ student_count }}
+            </a>
+            <a href="?role=teacher" class="stat-item stat-teacher {% if current_role == 'teacher' %}active{% endif %}">
+                🍎 教师 {{ teacher_count }}
+            </a>
+        </div>
+
+        <!-- 搜索 + 批量操作 -->
+        <div class="toolbar">
+            <form method="get" style="display:flex;flex:1;gap:6px;" onsubmit="return false;">
+                <input type="hidden" name="role" value="{{ current_role }}">
+                <input type="hidden" name="status" value="{{ current_status }}">
+                <input class="search-input" type="text" name="search" value="{{ current_search }}" placeholder="🔍 搜用户名..." oninput="debounceSearch(this.value)">
+            </form>
+            <button class="btn-sm-doodle" onclick="toggleSelectAll()" style="font-size:0.75rem;">☑️ 全选</button>
+            <button class="btn-sm-doodle btn-batch" onclick="batchApprove()" id="btnBatchApprove" style="display:none;">
+                ✅ 批量通过
+            </button>
+        </div>
+
+        <!-- 用户列表 -->
+        {% if profiles %}
+        <div class="user-list">
+            {% for profile in profiles %}
+            <div class="user-row" id="row-{{ profile.user.id }}">
+                {% if not profile.is_approved %}
+                <input type="checkbox" class="chk pending-chk" data-uid="{{ profile.user.id }}" onchange="updateBatchBtn()">
+                {% else %}
+                <span style="width:18px;flex-shrink:0;"></span>
+                {% endif %}
+                <span class="uname">
+                    {{ profile.user.username }}
+                    {% if profile.user == request.user %}<span class="me">(我)</span>{% endif %}
+                </span>
+                <span class="badge {% if profile.role == 'student' %}badge-student{% elif profile.role == 'teacher' %}badge-teacher{% else %}badge-admin{% endif %}">
+                    {{ profile.get_role_display }}
+                </span>
+                <span class="badge {% if profile.is_approved %}badge-approved{% else %}badge-pending{% endif %}">
+                    {% if profile.is_approved %}✅ 已通过{% else %}<span class="pending-dot"></span>待审核{% endif %}
+                </span>
+                <span class="meta">{{ profile.user.date_joined|date:"m-d H:i" }}</span>
+                <span style="flex:1;"></span>
+                {% if not profile.is_approved %}
+                <form method="post" action="{% url 'approve_user' profile.user.id %}" style="display:inline;" class="approve-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-sm-doodle btn-approve">✅ 通过</button>
+                </form>
+                {% endif %}
+                {% if profile.user != request.user %}
+                <form method="post" action="{% url 'delete_user' profile.user.id %}" style="display:inline;"
+                      onsubmit="return confirm('确定删除「{{ profile.user.username }}」吗？')">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-sm-doodle btn-delete">🗑️</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state"><span style="font-size:3rem;display:block;">📭</span><p>没有匹配的用户~</p></div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+let searchTimer = null;
+function debounceSearch(val) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (val) params.set('search', val); else params.delete('search');
+        window.location.search = params.toString();
+    }, 400);
+}
+
+function toggleSelectAll() {
+    const cbs = document.querySelectorAll('.pending-chk');
+    const allChecked = cbs.length > 0 && Array.from(cbs).every(cb => cb.checked);
+    cbs.forEach(cb => cb.checked = !allChecked);
+    updateBatchBtn();
+}
+
+function updateBatchBtn() {
+    const checked = document.querySelectorAll('.pending-chk:checked');
+    const btn = document.getElementById('btnBatchApprove');
+    btn.style.display = checked.length > 0 ? '' : 'none';
+    btn.textContent = '✅ 批量通过 (' + checked.length + ')';
+}
+
+function batchApprove() {
+    const checked = document.querySelectorAll('.pending-chk:checked');
+    if (!checked.length) return;
+    if (!confirm('确定通过这 ' + checked.length + ' 个用户的审核吗？')) return;
+    const ids = Array.from(checked).map(cb => cb.dataset.uid).join(',');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '{% url "batch_approve_users" %}';
+    form.innerHTML = '{% csrf_token %}<input name="ids" value="' + ids + '">';
+    document.body.appendChild(form);
+    form.submit();
+}
+
+// 键盘快捷键
+document.addEventListener('keydown', function(e) {
+    if (e.ctrlKey && e.key === 'a') {
+        const searchInput = document.querySelector('.search-input');
+        if (document.activeElement === searchInput) return; // 让 Ctrl+A 在搜索框正常工作
+        e.preventDefault();
+        toggleSelectAll();
+    }
+});
+</script>
+{% endblock %}

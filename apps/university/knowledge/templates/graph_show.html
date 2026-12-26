@@ -1,0 +1,658 @@
+{% extends "base.html" %}
+
+{% block title %}📖 知识图谱全屏浏览{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.0.9/dist/echarts-gl.min.js"></script>
+<style>
+    .graph-fullscreen { position: relative; margin: 0.5rem 1rem 1rem; }
+    #graph-box {
+        width: 100%;
+        height: calc(100vh - 150px);
+        min-height: 500px;
+        border-radius: 14px 18px 12px 16px;
+        overflow: hidden;
+        background: #FFFEFA;
+        box-shadow: var(--sticker-shadow);
+        border: 3px solid var(--pencil-line);
+    }
+    .back-link {
+        display: inline-block;
+        margin: 0.5rem 1rem 0;
+        font-family: 'KaiTi', '楷体', 'Noto Serif SC', serif;
+        color: var(--crayon-pink);
+        font-weight: 600;
+        text-decoration: none;
+        border-bottom: 2px dotted var(--crayon-pink);
+        transition: all 0.2s;
+    }
+    .back-link:hover { color: var(--crayon-teal); border-color: var(--crayon-teal); }
+    .loading-overlay {
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(255,249,240,0.85);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+        border-radius: 14px 18px 12px 16px;
+    }
+    .cat-panel {
+        position: absolute;
+        bottom: 12px; right: 12px;
+        width: 232px; max-height: calc(100% - 24px);
+        display: flex; flex-direction: column;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-lg);
+        z-index: 15;
+        overflow: hidden;
+    }
+    .cat-panel.collapsed .cat-panel-list,
+    .cat-panel.collapsed .cat-panel-hint { display: none; }
+    .cat-panel-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 8px 12px; border-bottom: 1px solid var(--border);
+        background: var(--bg-primary);
+    }
+    .cat-panel-title { font-weight: 700; font-size: 0.8rem; color: var(--text-primary); }
+    .cat-panel-collapse {
+        border: 1px solid var(--border); background: #fff; color: var(--text-secondary);
+        border-radius: 10px; cursor: pointer; font-size: 0.7rem; padding: 3px 9px;
+        font-family: inherit; transition: all 0.15s;
+    }
+    .cat-panel-collapse:hover { background: var(--accent-cyan); color: #fff; border-color: var(--accent-cyan); }
+    .cat-panel-list { overflow-y: auto; padding: 6px 8px; flex: 1; }
+    .cat-panel-item {
+        display: flex; align-items: center; gap: 6px;
+        padding: 5px 6px; border-radius: 10px; cursor: pointer;
+        font-size: 0.78rem; user-select: none; transition: all 0.15s;
+    }
+    .cat-panel-item:hover { background: rgba(0,136,204,0.06); }
+    .cat-panel-item input { accent-color: var(--accent-cyan); cursor: pointer; flex-shrink: 0; }
+    .cat-panel-name { flex: 1; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cat-panel-count { color: var(--text-muted); font-size: 0.7rem; flex-shrink: 0; }
+    .cat-panel-item:has(input:not(:checked)) .cat-panel-name { color: var(--text-muted); }
+    .cat-panel-hint {
+        padding: 6px 12px; border-top: 1px solid var(--border);
+        font-size: 0.68rem; line-height: 1.5; color: var(--text-muted); background: var(--bg-primary);
+    }
+    .view-bar {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+        margin: 0.5rem 1rem 0;
+    }
+    .view-btn {
+        font-family: 'ZCOOL KuaiLe', cursive;
+        font-size: 0.85rem;
+        padding: 4px 14px;
+        border: 2px solid var(--pencil-line);
+        border-radius: 999px;
+        background: var(--bg-card);
+        color: var(--pencil);
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .view-btn:hover { border-color: var(--crayon-teal); color: var(--crayon-teal); }
+    .view-btn.active { background: var(--crayon-teal); border-color: var(--crayon-teal); color: #fff; }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="{% url 'student' %}" class="back-link">← 返回学生端</a>
+
+<div class="view-bar">
+    <button class="view-btn active" id="viewForce" onclick="setGraphView('force')">力导向</button>
+    <button class="view-btn" id="view3d" onclick="setGraphView('3d')">3D</button>
+    <button class="view-btn" onclick="resetGraph()" title="一键全部折叠并回到干净初始状态">🔁 一键重置</button>
+</div>
+
+<div class="graph-fullscreen">
+    <div id="graph-box"></div>
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="text-center">
+            <div class="spinner-border" style="width:3rem;height:3rem;color:var(--crayon-pink) !important;"></div>
+            <p class="mt-2" style="font-family:'ZCOOL KuaiLe',cursive;color:var(--pencil);">正在画图谱...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let chart, graphData;
+let currentGraphView = 'force';
+let expandedCats = new Set();    // 已展开的 level1 分类名（最多 2 个），右侧面板与点击分类球双向同步
+let hierarchy = null;            // 后端下发的聚合层级（根→分类→子主题→叶子）
+let activeCats = new Set();      // 全屏浏览无筛选栏，默认全选
+let lastAggMode = null;          // 上次聚合渲染的视图（layered/3d），用于视图切换时全量清空
+// 节点显示防抖：连续勾选/快速划过球体时合并重绘，避免频繁 dispose+init 增删 DOM 闪烁
+let renderTimer = null;
+function scheduleRender(delay) {
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = setTimeout(function() { renderTimer = null; renderGraph(); }, delay || 120);
+}
+
+const CAT_COLORS = ['#7FB5D6','#F4A6B8','#A3C9A8','#E8C77E','#C8A2E0','#8FC93A','#FF9A3C','#69B7E0','#F48FB1','#FFB74D','#B39DDB','#80CBC4'];
+let catColorMap = {};
+function getCatColor(cat) {
+    if (!catColorMap[cat]) catColorMap[cat] = CAT_COLORS[Object.keys(catColorMap).length % CAT_COLORS.length];
+    return catColorMap[cat];
+}
+function darkenColor(hex, factor) {
+    const r = parseInt(hex.slice(1,3), 16), g = parseInt(hex.slice(3,5), 16), b = parseInt(hex.slice(5,7), 16);
+    return '#' + [Math.round(r*factor), Math.round(g*factor), Math.round(b*factor)].map(v => Math.min(255, v).toString(16).padStart(2,'0')).join('');
+}
+function lightenColor(hex, factor) {
+    const r = parseInt(hex.slice(1,3), 16), g = parseInt(hex.slice(3,5), 16), b = parseInt(hex.slice(5,7), 16);
+    return '#' + [Math.round(r + (255-r)*(1-factor)), Math.round(g + (255-g)*(1-factor)), Math.round(b + (255-b)*(1-factor))].map(v => Math.min(255, v).toString(16).padStart(2,'0')).join('');
+}
+function getNodeColor(name, diff) {
+    const colors = {1: '#A8D8EA', 2: '#DFCAEE', 3: '#FFBAB5'};
+    return colors[diff] || colors[2];
+}
+function getNodeBorder(cat) { return darkenColor(getCatColor(cat), 0.85); }
+function escHtml(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ========== 右侧分类展开控制面板（分层/3D 视图专用，复选框为主、节点点击为辅）==========
+const MAX_EXPANDED_CATS = 2;
+
+function syncCatPanel() {
+    const panel = document.getElementById('catPanel');
+    if (!panel) return;
+    const isAgg = (currentGraphView === 'layered' || currentGraphView === '3d');
+    panel.style.display = isAgg ? 'flex' : 'none';
+    if (!isAgg || !hierarchy) return;
+    const list = document.getElementById('catPanelList');
+    if (!list) return;
+    let html = '';
+    (hierarchy.categories || []).forEach(cat => {
+        const checked = expandedCats.has(cat.name);
+        const active = activeCats.has(cat.name);
+        const color = getCatColor(cat.name);
+        html += '<label class="cat-panel-item" style="' + (active ? '' : 'opacity:.45;') + '">'
+            + '<input type="checkbox" ' + (checked ? 'checked' : '') + ' onchange="toggleExpandCat(this)" data-cat="' + cat.name.replace(/"/g, '&quot;') + '">'
+            + '<span class="cat-dot" style="background:' + color + ';"></span>'
+            + '<span class="cat-panel-name">' + cat.name + '</span>'
+            + '<span class="cat-panel-count">' + cat.count + '</span>'
+            + '</label>';
+    });
+    list.innerHTML = html;
+}
+
+function setCatExpanded(cat, expand) {
+    if (!cat) return;
+    if (expand) {
+        // 限制：同一时间最多展开 2 个一级分类，防止节点泛滥（超限时自动折叠最早展开的那个）
+        if (expandedCats.size >= MAX_EXPANDED_CATS && !expandedCats.has(cat)) {
+            expandedCats.delete([...expandedCats][0]);
+        }
+        expandedCats.add(cat);
+    } else {
+        expandedCats.delete(cat);
+    }
+    syncCatPanel();
+    scheduleRender();   // 防抖：连续勾选/快速点击球体时合并重绘，避免闪烁
+}
+
+function toggleExpandCat(cb) {
+    setCatExpanded(cb.dataset.cat, cb.checked);
+}
+
+function collapseAllCats() {
+    expandedCats.clear();
+    syncCatPanel();
+    scheduleRender();
+}
+
+function toggleCatPanel() {
+    const panel = document.getElementById('catPanel');
+    const btn = document.getElementById('catPanelToggleBtn');
+    if (!panel) return;
+    const collapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.textContent = collapsed ? '展开' : '收起';
+}
+
+function computeLayeredPositions(nodes, edges) {
+    const nodeIds = new Set(nodes.map(n => n.id));
+    const pre = (edges || []).filter(e => e.type === 'PREREQUISITE' && nodeIds.has(e.source) && nodeIds.has(e.target));
+    const adj = {}, indeg = {};
+    nodes.forEach(n => { adj[n.id] = []; indeg[n.id] = 0; });
+    pre.forEach(e => { adj[e.source].push(e.target); indeg[e.target]++; });
+    const depth = {};
+    const q = [];
+    nodes.forEach(n => { if (indeg[n.id] === 0) { depth[n.id] = 0; q.push(n.id); } });
+    while (q.length) {
+        const id = q.shift();
+        (adj[id] || []).forEach(t => {
+            if (depth[t] == null || depth[t] < depth[id] + 1) depth[t] = depth[id] + 1;
+            if (--indeg[t] === 0) q.push(t);
+        });
+    }
+    nodes.forEach(n => { if (depth[n.id] == null) depth[n.id] = (n.difficulty || 2) - 1; });
+    const maxDepth = Math.max(0, ...nodes.map(n => depth[n.id]));
+    const cats = [...new Set(nodes.map(n => n.category || 'other'))].sort();
+    const layers = {};
+    nodes.forEach(n => {
+        const d = depth[n.id], c = n.category || 'other';
+        layers[d] = layers[d] || {};
+        (layers[d][c] = layers[d][c] || []).push(n);
+    });
+    const maxLayerSize = Math.max(1, ...Object.values(layers).map(m => Object.values(m).reduce((s, arr) => s + arr.length, 0)));
+    const layerGapY = 300;
+    const nodeGapX = 200;
+    const subRowGapY = 110;
+    const layerGapZ = 280;
+    const maxPerRow = Math.max(4, Math.ceil(Math.sqrt(maxLayerSize * 1.6)));
+    const pos = {};
+    Object.keys(layers).forEach(dStr => {
+        const d = Number(dStr);
+        const y = (maxDepth / 2 - d) * layerGapY;
+        let items = [];
+        cats.forEach(c => { if (layers[d][c]) items = items.concat(layers[d][c].sort((a, b) => (a.name || '').localeCompare(b.name || ''))); });
+        const rows = Math.ceil(items.length / maxPerRow);
+        items.forEach((n, i) => {
+            const row = Math.floor(i / maxPerRow);
+            const col = i % maxPerRow;
+            const colsInRow = Math.min(maxPerRow, items.length - row * maxPerRow);
+            pos[n.id] = {
+                x: (col - (colsInRow - 1) / 2) * nodeGapX,
+                y: y + (row - (rows - 1) / 2) * subRowGapY,
+                z: (cats.indexOf(n.category || 'other') - (cats.length - 1) / 2) * layerGapZ,
+                depth: d
+            };
+        });
+    });
+    return { pos, maxDepth, cats };
+}
+
+function setGraphView(view) {
+    currentGraphView = view;
+    expandedCats.clear();   // 视图切换自动全部折叠，隔离各视图状态
+    ['layered', 'force', '3d'].forEach(v => {
+        const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+        const b = document.getElementById(id);
+        if (b) b.classList.toggle('active', v === view);
+    });
+    syncCatPanel();
+    if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+    renderGraph();
+}
+
+function resetGraph() {
+    expandedCats.clear();
+    if (hierarchy) activeCats = new Set((hierarchy.categories || []).map(c => c.name));
+    currentGraphView = 'force';
+    ['layered','force','3d'].forEach(v => {
+        const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+        const b = document.getElementById(id);
+        if (b) b.classList.toggle('active', v === 'force');
+    });
+    syncCatPanel();
+    if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+    renderGraph();
+}
+
+// ========== 聚合 + 点击懒加载（分层/3D 共用一套层级数据）==========
+function makeLeafNode(leaf, catName) {
+    return { id: leaf.id, name: leaf.name, level: 3, isAggregate: false, category: catName,
+        difficulty: leaf.difficulty, content: leaf.content,
+        symbolSize: 20, label: { show: false },
+        itemStyle: { color: getNodeColor(leaf.name || leaf.id, leaf.difficulty || 2), borderColor: getNodeBorder(catName), borderWidth: 1 } };
+}
+
+function buildAggregateNodes() {
+    const nodes = [], edges = [];
+    const rootId = '__root__';
+    nodes.push({ id: rootId, name: (hierarchy.root || {}).name || '知识图谱', level: 0, isAggregate: true,
+        category: '__root__', symbolSize: 70, label: { show: true, fontWeight: 'bold' },
+        itemStyle: { color: '#7C6FD0', borderColor: '#5A4FB8', borderWidth: 3 } });
+
+    (hierarchy.categories || []).filter(c => activeCats.has(c.name)).forEach((cat, ci) => {
+        const catId = '__cat__' + ci;
+        const catColor = getCatColor(cat.name);
+        nodes.push({ id: catId, name: cat.name, level: 1, isAggregate: true, count: cat.count, category: cat.name,
+            symbolSize: 55, label: { show: true },
+            itemStyle: { color: catColor, borderColor: darkenColor(catColor, 0.8), borderWidth: 3 } });
+        edges.push({ source: rootId, target: catId, type: 'CONTAINS' });
+
+        // 折叠：只渲染分类球；展开（勾选右侧面板 / 点击分类球）才渲染该分类的子主题球 + 全部叶子
+        if (!expandedCats.has(cat.name)) return;
+
+        if (cat.split) {
+            (cat.subtopics || []).forEach((sub, si) => {
+                const subId = catId + '__sub__' + si;
+                nodes.push({ id: subId, name: sub.name, level: 2, isAggregate: true, count: sub.count,
+                    category: cat.name, symbolSize: 44,
+                    label: { show: true, formatter: sub.name + ' (' + sub.count + '个)' },
+                    itemStyle: { color: lightenColor(catColor, 0.85), borderColor: darkenColor(catColor, 0.75), borderWidth: 2 } });
+                edges.push({ source: catId, target: subId, type: 'CONTAINS' });
+                const leafSet = new Set(sub.kp_ids || []);
+                (graphData.nodes || []).forEach(leaf => {
+                    if (!leafSet.has(leaf.id)) return;
+                    nodes.push(makeLeafNode(leaf, cat.name));
+                    edges.push({ source: subId, target: leaf.id, type: 'CONTAINS' });
+                });
+            });
+        } else {
+            const leafSet = new Set(cat.kp_ids || []);
+            (graphData.nodes || []).forEach(leaf => {
+                if (!leafSet.has(leaf.id)) return;
+                nodes.push(makeLeafNode(leaf, cat.name));
+                edges.push({ source: catId, target: leaf.id, type: 'CONTAINS' });
+            });
+        }
+    });
+    return { nodes, edges };
+}
+
+function computeHierarchyPositions(agg, view) {
+    const pos = {}, children = {}, nodeMap = {};
+    agg.nodes.forEach(n => { children[n.id] = []; nodeMap[n.id] = n; });
+    agg.edges.forEach(e => { if (children[e.source]) children[e.source].push(e.target); });
+
+    const rootId = '__root__';
+    pos[rootId] = { x: 0, y: 0, z: 0 };
+    const cats = children[rootId] || [];
+    const N = cats.length;
+
+    if (view === '3d') {
+        // 3D 球面放射布局：子主题/叶子沿其父球「径向向外」偏移，用距离参数推开，避免展开后与父球糊成一团
+        const CAT_RADIUS = 700, SUB_RADIUS = 460, LEAF_RADIUS = 210, LEAF_RING = 230;
+        cats.forEach((catId, i) => {
+            const th = (2 * Math.PI * i) / Math.max(1, N);
+            const cx = CAT_RADIUS * Math.cos(th), cy = CAT_RADIUS * Math.sin(th);
+            pos[catId] = { x: cx, y: cy, z: 0 };
+            const kids = children[catId] || [];
+            const subIds = kids.filter(id => nodeMap[id].level === 2);
+            const leafIds = kids.filter(id => nodeMap[id].level === 3);
+            subIds.forEach((subId, j) => {
+                const sa = (2 * Math.PI * j) / Math.max(1, subIds.length);
+                pos[subId] = { x: cx + SUB_RADIUS * Math.cos(sa), y: cy + SUB_RADIUS * Math.sin(sa), z: (j % 2 ? 1 : -1) * 70 };
+                const leaves = children[subId] || [];
+                leaves.forEach((lid, k) => {
+                    const la = (2 * Math.PI * k) / Math.max(1, leaves.length);
+                    pos[lid] = { x: pos[subId].x + LEAF_RADIUS * Math.cos(la), y: pos[subId].y + LEAF_RADIUS * Math.sin(la), z: pos[subId].z + (k - (leaves.length - 1) / 2) * 26 };
+                });
+            });
+            leafIds.forEach((lid, k) => {
+                const la = (2 * Math.PI * k) / Math.max(1, leafIds.length);
+                pos[lid] = { x: cx + LEAF_RING * Math.cos(la), y: cy + LEAF_RING * Math.sin(la), z: (k % 2 ? 1 : -1) * 32 };
+            });
+        });
+        return pos;
+    }
+
+    // 2D 分层：折叠分类紧凑网格在上，展开分类各占一个整宽横幅向下堆叠（避免节点重叠）
+    pos[rootId] = { x: 0, y: -260, z: 0 };
+    const expandedIds = cats.filter(id => (children[id] || []).length > 0);
+    const collapsedIds = cats.filter(id => (children[id] || []).length === 0);
+
+    // 折叠分类：紧凑网格（列数自适应）
+    const CCOLS = Math.max(6, Math.ceil(Math.sqrt(collapsedIds.length * 2)));
+    const COL_W = 220, ROW_H = 130;
+    collapsedIds.forEach((id, i) => {
+        const r = Math.floor(i / CCOLS), c = i % CCOLS;
+        const cin = Math.min(CCOLS, collapsedIds.length - r * CCOLS);
+        pos[id] = { x: (c - (cin - 1) / 2) * COL_W, y: r * ROW_H, z: 0 };
+    });
+
+    // 展开分类：每个占一整块，子主题横向散开（换行），叶子在其下网格
+    const SUB_GAP = 220, SUB_WRAP = 5, SUB_ROW_H = 130, LEAF_GAP = 34, LEAF_ROW = 42, LEAF_MAX = 12;
+    let yCursor = Math.ceil(collapsedIds.length / CCOLS) * ROW_H + 90;
+    expandedIds.forEach((catId) => {
+        const kids = children[catId] || [];
+        const subIds = kids.filter(id => nodeMap[id].level === 2);
+        const flatLeafIds = kids.filter(id => nodeMap[id].level === 3);
+        pos[catId] = { x: 0, y: yCursor, z: 0 };
+        const subStartY = yCursor + 90;
+        subIds.forEach((subId, j) => {
+            const sr = Math.floor(j / SUB_WRAP), sc = j % SUB_WRAP;
+            const rowCount = Math.min(SUB_WRAP, subIds.length - sr * SUB_WRAP);
+            const sx = (sc - (rowCount - 1) / 2) * SUB_GAP;
+            const sy = subStartY + sr * SUB_ROW_H;
+            pos[subId] = { x: sx, y: sy, z: 0 };
+            const leaves = children[subId] || [];
+            leaves.forEach((lid, k) => {
+                const lr = Math.floor(k / LEAF_MAX), lc = k % LEAF_MAX;
+                const colsInRow = Math.min(LEAF_MAX, leaves.length - lr * LEAF_MAX);
+                pos[lid] = { x: sx + (lc - (colsInRow - 1) / 2) * LEAF_GAP, y: sy + 70 + lr * LEAF_ROW, z: 0 };
+            });
+        });
+        flatLeafIds.forEach((lid, k) => {
+            const lr = Math.floor(k / LEAF_MAX), lc = k % LEAF_MAX;
+            const colsInRow = Math.min(LEAF_MAX, flatLeafIds.length - lr * LEAF_MAX);
+            pos[lid] = { x: (lc - (colsInRow - 1) / 2) * LEAF_GAP, y: subStartY + lr * LEAF_ROW, z: 0 };
+        });
+        // 累加当前横幅高度到下一个展开分类的起始位置
+        const subRows = Math.max(1, Math.ceil(subIds.length / SUB_WRAP));
+        const leafRows = subIds.length
+            ? Math.max(1, ...subIds.map(s => Math.ceil((children[s] || []).length / LEAF_MAX)))
+            : Math.max(1, Math.ceil(flatLeafIds.length / LEAF_MAX));
+        yCursor += 90 + (subIds.length ? subRows * SUB_ROW_H + leafRows * LEAF_ROW + 70 : leafRows * LEAF_ROW);
+        yCursor += 100;
+    });
+    return pos;
+}
+
+function renderAggregate() {
+    if (!hierarchy) { renderGraph(); return; }
+    const agg = buildAggregateNodes();
+    const pos = computeHierarchyPositions(agg, currentGraphView);
+    const nodes = agg.nodes.map(n => Object.assign({}, n, pos[n.id]));
+    const edges = agg.edges.map(e => ({ ...e, label: { show: false },
+        lineStyle: { color: '#C8BFA8', width: 1.4, curveness: 0.1, opacity: 0.55 } }));
+
+    const is3d = currentGraphView === '3d';
+    const tooltip = {
+        backgroundColor: '#fff', borderColor: '#D4C5B9', borderWidth: 2, borderRadius: 10, padding: [12, 16],
+        // pointer-events:none 让提示框不抢占球体鼠标事件；confine 防止提示框溢出图表边界，避免 hover 闪烁/遮挡
+        extraCssText: 'max-width:300px;white-space:normal;word-break:break-word;pointer-events:none;',
+        confine: true, enterable: false, triggerOn: 'mousemove', trigger: 'item',
+        formatter: p => {
+            if (p.dataType === 'edge') return '';
+            const d = p.data;
+            if (d.isAggregate) {
+                const hint = (d.level === 1) ? '<br/><small style="color:#B0A090;">💡 点击展开 / 收起该分类</small>' : '';
+                return `<div style="max-width:260px;word-break:break-word;"><b style="font-size:14px;">${escHtml(d.name)}</b><br/>
+                    <span style="font-size:11px;color:#888;">📦 ${d.count} 个知识点</span>${hint}</div>`;
+            }
+            return `<b style="font-size:14px;">${escHtml(d.name)}</b><br/>📂 ${escHtml(d.category || '')} | ⭐ 难度${d.difficulty}<br/>${escHtml((d.content || '').slice(0, 120))}`;
+        }
+    };
+
+    // 2D 分层：计算包围盒 → 居中 → 按容器适配缩放
+    let zoom = 1, center = [0, 0];
+    if (!is3d) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        nodes.forEach(n => {
+            if (typeof n.x === 'number' && isFinite(n.x)) { minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x); }
+            if (typeof n.y === 'number' && isFinite(n.y)) { minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y); }
+        });
+        if (isFinite(minX)) {
+            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+            nodes.forEach(n => { if (typeof n.x === 'number') { n.x -= cx; n.y -= cy; } });
+            const extX = Math.max(1, maxX - minX), extY = Math.max(1, maxY - minY);
+            const el = chart.getDom();
+            const cw = (el && el.clientWidth) || 900, chh = (el && el.clientHeight) || 600;
+            zoom = Math.max(0.05, Math.min(2.5, Math.min(cw / extX, chh / extY) * 0.8));
+        }
+    }
+
+    // 关键修复：每次展开/收起都重建图表，保证新节点 100% 渲染
+    const dom = chart.getDom();
+    chart.dispose();
+    chart = echarts.init(dom);
+    lastAggMode = currentGraphView;
+
+    if (is3d) {
+        try {
+            chart.setOption({
+                title: { text: '知识图谱 · 3D（点击分类球展开）', left: 'center', top: 12,
+                    textStyle: { fontSize: 22, fontFamily: 'ZCOOL KuaiLe', color: '#4A3728' } },
+                tooltip: tooltip,
+                series: [{
+                    type: 'graphGL', layout: 'none', roam: true,
+                    // 关键：graphGL 默认 focusNodeAdjacency=true，hover 会 _downplayAll() 把其它节点全部变白。
+                    // 必须显式关闭，才能做到「只高亮当前节点、其它节点不变白不消失」。
+                    focusNodeAdjacency: false,
+                    viewControl: { autoRotate: false, projection: 'perspective', distance: 2000, minDistance: 300, maxDistance: 4200, alpha: 25, beta: 45 },
+                    symbolSize: (val, params) => (params && params.data && params.data.symbolSize) || 30,
+                    itemStyle: { opacity: 0.95 }, lineStyle: { opacity: 0.5 },
+                    label: { show: true, fontSize: 11, color: '#4A3728' },
+                    emphasis: { itemStyle: { opacity: 1 }, lineStyle: { width: 3 } },
+                    data: nodes, links: edges
+                }]
+            });
+        } catch (e) {
+            currentGraphView = 'force';
+            ['layered','force','3d'].forEach(v => {
+                const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+                const b = document.getElementById(id);
+                if (b) b.classList.toggle('active', v === 'force');
+            });
+            renderGraph();
+        }
+    } else {
+        chart.setOption({
+            title: { text: '知识图谱 · 分层（点击分类球展开）', left: 'center', top: 12,
+                textStyle: { fontSize: 22, fontFamily: 'ZCOOL KuaiLe', color: '#4A3728' } },
+            tooltip: tooltip,
+            series: [{
+                type: 'graph', layout: 'none', roam: true, draggable: true,
+                zoom: zoom, center: center,
+                symbol: 'circle',
+                label: { show: true, position: 'right', fontSize: 12, color: '#4A3728' },
+                // 参考力导向：鼠标停留只高亮当前节点，其它节点保持可见（不 fade 不变白不消失）
+                emphasis: { focus: 'none', lineStyle: { width: 3 }, itemStyle: { shadowBlur: 16 } },
+                blur: { itemStyle: { opacity: 1 }, lineStyle: { opacity: 0.5 }, label: { opacity: 1 } },
+                data: nodes, links: edges
+            }]
+        });
+    }
+
+    chart.off('click');
+    chart.on('click', function(params) {
+        // graphGL(3D) 的 params.dataType 与 2D 可能不一致（甚至 undefined），
+        // 改为「有 data 且非边」即视为节点，避免 3D 下点击被误拦导致无法展开。
+        const d = params.data;
+        if (!d || params.dataType === 'edge') return;
+        const id = d.id, level = d.level;
+        console.log('[graph click]', { dataType: params.dataType, dataIndex: params.dataIndex, name: d.name, id: id, level: level, category: d.category, isAggregate: d.isAggregate });
+        // 分类球（level1）判定：level 或 id 命中「__cat__N」即视为分类球，不依赖 isAggregate/category 是否被 graphGL 保留
+        const isCatBall = (level === 1) || (typeof id === 'string' && /^__cat__\d+$/.test(id));
+        if (isCatBall) {
+            const cat = d.category || d.name;
+            console.log('[graph click] 分类球', cat, !expandedCats.has(cat) ? '展开' : '收起');
+            setCatExpanded(cat, !expandedCats.has(cat));
+        }
+    });
+    syncCatPanel();
+}
+
+function renderGraph() {
+    if (!graphData) return;
+
+    // 聚合 + 懒加载：分层/3D 只在勾选 / 点击后才加载对应分组的细知识点
+    if (currentGraphView === 'layered' || currentGraphView === '3d') {
+        renderAggregate();
+        return;
+    }
+
+    chart.clear();
+    lastAggMode = null;
+    syncCatPanel();   // 力导向视图：隐藏右侧展开面板
+
+    const nodes = graphData.nodes.map(node => {
+        const d = node.difficulty || 2;
+        const colors = {1: '#A8D8EA', 2: '#DFCAEE', 3: '#FFBAB5'};
+        return { ...node, itemStyle: { color: colors[d], borderColor: '#fff', borderWidth: 3, shadowBlur: 10 }, symbolSize: 55 };
+    });
+    const layered = (currentGraphView === 'layered') ? computeLayeredPositions(nodes, graphData.edges) : null;
+    if (layered) {
+        nodes.forEach(node => {
+            if (layered.pos[node.id]) {
+                node.x = layered.pos[node.id].x;
+                node.y = layered.pos[node.id].y;
+                node.z = layered.pos[node.id].z;
+            }
+        });
+    }
+    const edgeColors = {PREREQUISITE: '#FF9A3C', RELATED_TO: '#69B7E0', CONTAINS: '#8FC93A', APPLIED_IN: '#C8A2E0'};
+    const edgeNames = {PREREQUISITE: '前置知识', RELATED_TO: '相关概念', CONTAINS: '知识包含', APPLIED_IN: '实际应用'};
+    const edges = (graphData.edges || []).map(e => ({
+        ...e,
+        label: { show: true, formatter: edgeNames[e.type] || e.type || '', fontSize: 10, color: '#B0A090' },
+        lineStyle: { color: edgeColors[e.type] || '#C0B0B8', width: e.type === 'PREREQUISITE' ? 3 : 2, curveness: 0.2 }
+    }));
+
+    const graphTitle = { text: currentGraphView === '3d' ? '知识图谱 · 3D' : '知识图谱', left: 'center', top: 12,
+        textStyle: { fontSize: 22, fontFamily: 'ZCOOL KuaiLe', color: '#4A3728' } };
+    const tooltip = {
+        backgroundColor: '#fff', borderColor: '#D4C5B9', borderWidth: 2, borderRadius: 10, padding: [12, 16],
+        extraCssText: 'max-width:300px;white-space:normal;word-break:break-word;',
+        trigger: 'item',
+        formatter: p => p.dataType==='edge'?`<b>${p.data.source}</b>→<b>${p.data.target}</b><br/>${p.data.type||''}`:
+            `<b style="font-size:15px;">${p.data.name}</b><br/>📂 ${p.data.category||''} | ⭐ 难度${p.data.difficulty}<br/>${(p.data.content||'').slice(0,120)}`
+    };
+
+    if (currentGraphView === '3d') {
+        try {
+            chart.setOption({
+                title: graphTitle, tooltip: tooltip,
+                series: [{
+                    type: 'graphGL', layout: 'force', roam: true,
+                    viewControl: { autoRotate: true, autoRotateSpeed: 10, projection: 'perspective', distance: 400, minDistance: 80, maxDistance: 1200, alpha: 30, beta: 40 },
+                    force: { repulsion: 250, gravity: 0.05, edgeLength: 100 },
+                    symbolSize: 55, itemStyle: { opacity: 0.95 }, lineStyle: { opacity: 0.5 },
+                    label: { show: true, fontSize: 11, color: '#4A3728' },
+                    emphasis: { focus: 'adjacency', lineStyle: { width: 3 } },
+                    data: nodes, links: edges
+                }]
+            });
+        } catch (e) {
+            currentGraphView = 'force';
+            ['layered','force','3d'].forEach(v => {
+                const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+                const b = document.getElementById(id);
+                if (b) b.classList.toggle('active', v === 'force');
+            });
+            renderGraph();
+        }
+        return;
+    }
+
+    const isLayered = currentGraphView === 'layered';
+    chart.setOption({
+        title: graphTitle, tooltip: tooltip,
+        series: [{
+            type: 'graph', layout: isLayered ? 'none' : 'force', roam: true, draggable: true, scaleLimit: { min: 0.1, max: 20 }, symbol: 'roundRect',
+            label: { show: true, fontSize: 13, color: '#4A3728' },
+            emphasis: { focus: 'adjacency', lineStyle: { width: 3 }, itemStyle: { shadowBlur: 16 } },
+            ...(isLayered ? {} : { force: { repulsion: 550, gravity: 0.08, edgeLength: [150, 350] } }),
+            data: nodes, links: edges
+        }]
+    });
+}
+
+function initGraph() {
+    fetch('/graph/')
+    .then(res => res.json())
+    .then(data => {
+        graphData = data;
+        hierarchy = data.hierarchy || null;
+        expandedCats.clear();
+        activeCats = new Set((hierarchy && hierarchy.categories || []).map(c => c.name));
+        chart = echarts.init(document.getElementById('graph-box'));
+        window.addEventListener('resize', () => chart.resize());
+        document.getElementById('loadingOverlay').style.display = 'none';
+        renderGraph();
+    })
+    .catch(err => { console.error(err); document.getElementById('loadingOverlay').style.display = 'none'; });
+}
+window.onload = initGraph;
+</script>
+{% endblock %}

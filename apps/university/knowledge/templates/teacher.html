@@ -1,0 +1,4012 @@
+{% extends "base.html" %}
+
+{% block title %}🏫 教师端 - 知识图谱管理{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.0.9/dist/echarts-gl.min.js"></script>
+<script>
+// ===== 通用工具函数 =====
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+<style>
+    .teacher-header {
+        background: var(--bg-card);
+        border-bottom: 1px solid rgba(139,92,246,0.3);
+        padding: 0.6rem 0;
+        margin-bottom: 0.6rem;
+    }
+    .teacher-header h4 {
+        font-family: inherit;
+        color: var(--text-primary);
+        letter-spacing: 2px;
+    }
+    .teacher-header a {
+        font-family: inherit;
+        color: var(--accent-pink);
+        font-weight: 600;
+        border-bottom: 2px dotted var(--accent-pink);
+        text-decoration: none;
+    }
+
+    .op-card {
+        background: var(--bg-card);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-card);
+        border: 1px solid var(--border);
+        margin-bottom: 0.6rem;
+    }
+    .op-card .card-header {
+        background: transparent;
+        border-bottom: 1px solid rgba(0,136,204,0.2);
+        padding: 0.5rem 1rem;
+        font-family: inherit;
+        font-weight: 600;
+        color: var(--text-primary);
+        letter-spacing: 1px;
+    }
+    .op-card .card-body { padding: 0.8rem; }
+    .op-card input, .op-card select { font-size: 0.9rem; }
+
+    /* ===== 知识图谱管理：三模块整合一屏（圆角 + 蓝橙配色） ===== */
+    .kgm-layout { display: flex; flex-direction: column; gap: 1rem; }
+    .kgm-layout .op-card {
+        border-radius: 18px;
+        box-shadow: 0 6px 20px rgba(59,130,246,0.10);
+    }
+    .kgm-top { margin-bottom: 0; border: 1px solid rgba(0,136,204,0.25); }
+    .kgm-bottom { display: flex; gap: 1rem; align-items: stretch; flex-wrap: wrap; }
+    .kgm-left { width: 45%; min-width: 300px; display: flex; }
+    .kgm-right { flex: 1; min-width: 400px; display: flex; }
+    .kgm-left > .op-card { flex: 1; margin-bottom: 0; border: 1px solid rgba(245,158,11,0.28); }
+    .kgm-right > .op-card { flex: 1; margin-bottom: 0; display: flex; flex-direction: column; border: 1px solid rgba(0,136,204,0.28); }
+
+    /* 卡片头部：蓝色 / 橙色渐变 */
+    .kgm-top .card-header {
+        background: linear-gradient(135deg, #e6f1ff, #f3f9ff);
+        border-bottom: 1px solid rgba(0,136,204,0.22);
+        color: #14588a;
+        border-radius: 17px 17px 0 0;
+    }
+    .kgm-left .card-header {
+        background: linear-gradient(135deg, #fff2dd, #fff8ee);
+        border-bottom: 1px solid rgba(245,158,11,0.24);
+        color: #a36408;
+        border-radius: 17px 17px 0 0;
+    }
+    .kgm-right .card-header {
+        background: linear-gradient(135deg, #e3f3ff, #eef9ff);
+        border-bottom: 1px solid rgba(0,136,204,0.22);
+        color: #14588a;
+        border-radius: 17px 17px 0 0;
+    }
+    .kgm-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+    .kgm-graph-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+    /* 缩放按钮蓝色，重置按钮橙色 */
+    .kgm-tool-btn {
+        border: 1px solid rgba(11,110,168,0.35); background: #e8f4ff; cursor: pointer;
+        border-radius: 9px; padding: 3px 10px; font-size: 0.78rem; font-weight: 600;
+        color: #0b6ea8; transition: all 0.15s ease; font-family: inherit;
+        display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+    }
+    .kgm-tool-btn:hover { background: #0b6ea8; border-color: #0b6ea8; color: #fff; }
+    .kgm-tool-btn:last-child { border-color: rgba(245,158,11,0.45); background: #fff3e0; color: #b46808; }
+    .kgm-tool-btn:last-child:hover { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+
+    /* 新增知识点：展开式面板（默认收起） */
+    .kgm-add-toggle {
+        display: flex; align-items: center; justify-content: space-between;
+        cursor: pointer; user-select: none;
+        font-size: 0.85rem; font-weight: 600; color: var(--text-primary);
+        padding: 0.4rem 0.6rem; margin-bottom: 0.5rem;
+        border-radius: var(--radius-sm);
+        background: rgba(245,158,11,0.08);
+        border: 1px solid rgba(245,158,11,0.24);
+        transition: all 0.15s;
+    }
+    .kgm-add-toggle:hover { background: rgba(245,158,11,0.15); }
+    .kgm-add-chevron { color: var(--accent-orange); font-size: 0.8rem; }
+
+    /* 知识点列表：固定高度 + 上下滚动 + 简约高级表格 */
+    .kgm-left .kp-list {
+        max-height: 360px;
+        overflow-y: auto;
+        border: 1px solid rgba(245,158,11,0.22);
+        border-radius: var(--radius-sm);
+        background: var(--bg-card);
+    }
+    .kgm-kp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.84rem; }
+    .kgm-kp-table thead th {
+        position: sticky; top: 0; z-index: 2;
+        background: #fff7ec; color: #a36408;
+        font-weight: 700; text-align: left; white-space: nowrap;
+        padding: 0.5rem 0.7rem;
+        border-bottom: 1px solid rgba(245,158,11,0.28);
+    }
+    .kgm-kp-table tbody td {
+        padding: 0.45rem 0.7rem;
+        border-bottom: 1px solid var(--border);
+        color: var(--text-primary);
+        vertical-align: middle;
+    }
+    .kgm-kp-table tbody tr:last-child td { border-bottom: none; }
+    .kgm-kp-table tbody tr:hover { background: rgba(0,136,204,0.05); }
+    .kgm-kp-table .kp-id { color: var(--accent-pink); font-weight: 600; white-space: nowrap; }
+    .kgm-kp-table .kp-name { font-weight: 600; }
+    .kgm-kp-table .kp-cat { color: var(--text-secondary); font-size: 0.78rem; }
+    .kgm-kp-table .diff-pill {
+        display: inline-block; padding: 1px 9px; border-radius: 10px;
+        font-size: 0.72rem; font-weight: 600; white-space: nowrap;
+    }
+    .kgm-kp-table .diff-1 { background: rgba(34,197,94,0.14); color: #15803d; }
+    .kgm-kp-table .diff-2 { background: rgba(245,158,11,0.16); color: #b46808; }
+    .kgm-kp-table .diff-3 { background: rgba(239,68,68,0.14); color: #b91c1c; }
+    .kgm-kp-table .kgm-row-btn {
+        border: none; background: none; cursor: pointer;
+        font-size: 0.92rem; padding: 2px 5px; border-radius: 6px;
+        transition: all 0.15s; line-height: 1;
+    }
+    .kgm-kp-table .kgm-row-btn:hover { transform: scale(1.18); }
+    .kgm-kp-table .confirm-row { display: none; gap: 4px; align-items: center; }
+    .kgm-kp-table tr.confirming { background: rgba(245,158,11,0.06); }
+    .kgm-kp-table tr.confirming .confirm-row { display: inline-flex; }
+    .kgm-kp-table tr.confirming .kgm-row-btn { display: none; }
+    .kgm-right .graph-wrapper { margin-bottom: 0; border-radius: 0 0 18px 18px; }
+    .kgm-right #graph-box { height: 420px; min-height: 320px; }
+    @media (max-width: 1100px) {
+        .kgm-left { width: 100%; }
+        .kgm-right #graph-box { height: 380px; min-height: 300px; }
+    }
+
+    /* ===== 课程与班级：左右两栏合并 ===== */
+    .ccm-layout { display: flex; gap: 1.2rem; align-items: flex-start; flex-wrap: wrap; }
+    .ccm-col { display: flex; flex-direction: column; gap: 1rem; min-width: 340px; }
+    .ccm-col-course { flex: 1.25; }
+    .ccm-col-class { flex: 1; }
+    .ccm-col-head { display: flex; align-items: center; }
+    .ccm-col-title {
+        font-size: 1.15rem; font-weight: 800; color: var(--text-primary);
+        letter-spacing: 1px; padding-left: 0.6rem; border-left: 4px solid var(--accent-blue);
+    }
+    .ccm-col .course-create-card { margin-bottom: 0; }
+    .ccm-col .course-section-head { margin-top: 0.2rem; }
+    .class-toolbar { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    @media (max-width: 900px) { .ccm-col { min-width: 100%; } }
+
+    /* 课程管理 — 创建课程大卡片 + 我的课程大卡片 */
+    .course-create-card {
+        display: flex; align-items: center; gap: 1.5rem;
+        background: linear-gradient(120deg, rgba(139,92,246,0.08), rgba(59,130,246,0.08) 55%, rgba(253,224,71,0.07));
+        border: 1px solid rgba(99,102,241,0.18);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-card);
+        padding: 1.4rem 1.6rem;
+        margin-bottom: 1.2rem;
+        flex-wrap: wrap;
+    }
+    .course-create-illus {
+        flex-shrink: 0; width: 160px; height: 160px;
+        overflow: hidden; border-radius: 20px;
+    }
+    .course-create-body { flex: 1; min-width: 260px; }
+    .course-create-title { font-size: 1.25rem; font-weight: 800; color: var(--text-primary); letter-spacing: 1px; }
+    .course-create-sub { font-size: 0.82rem; color: var(--text-muted); margin: 0.2rem 0 0.9rem; }
+    .course-create-inputs { display: flex; flex-direction: column; gap: 0.7rem; margin-bottom: 0.9rem; max-width: 520px; }
+    .course-create-input { width: 100%; }
+    .course-create-desc { resize: vertical; min-height: 72px; line-height: 1.5; }
+
+    /* ===== 班级管理：左右分栏 ===== */
+    .class-manage-layout {
+        display: flex; gap: 1.2rem; align-items: flex-start; flex-wrap: wrap;
+        position: relative; min-height: 520px;
+    }
+    .class-manage-left { width: 40%; min-width: 280px; display: flex; flex-direction: column; gap: 1rem; }
+    .class-manage-right { flex: 1; min-width: 320px; }
+
+    .cm-fn-card {
+        display: flex; align-items: flex-start; gap: 0.8rem;
+        background: linear-gradient(160deg, var(--bg-card), rgba(139,92,246,0.05));
+        border: 1px solid rgba(99,102,241,0.16);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-card);
+        padding: 1rem 1.1rem;
+    }
+    .cm-fn-icon {
+        width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center; font-size: 1.4rem;
+        background: linear-gradient(135deg, rgba(59,130,246,0.12), rgba(139,92,246,0.12));
+    }
+    .cm-fn-body { flex: 1; min-width: 0; }
+    .cm-fn-title { font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+    .cm-fn-desc { font-size: 0.78rem; color: var(--text-muted); margin: 0.2rem 0 0.6rem; }
+    .cm-create-row { display: flex; gap: 0.5rem; }
+    .cm-create-row input { flex: 1; min-width: 0; }
+    .cm-new-code { font-size: 0.95rem; color: var(--accent-blue); font-weight: 700; margin-top: 0.5rem; }
+
+    .class-manage-head { display: flex; align-items: baseline; gap: 0.6rem; margin-bottom: 0.8rem; }
+    .class-manage-title { font-size: 1.05rem; font-weight: 700; color: var(--text-primary); letter-spacing: 1px; }
+    .class-manage-count { font-size: 0.78rem; color: var(--text-muted); }
+
+    .class-card-list { display: flex; flex-direction: column; gap: 0.9rem; }
+    .class-card {
+        background: linear-gradient(160deg, var(--bg-card), rgba(139,92,246,0.05));
+        border: 1px solid rgba(99,102,241,0.16);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-card);
+        padding: 1.1rem 1.2rem;
+    }
+    .class-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+    .class-card-code { font-size: 0.8rem; font-weight: 700; color: var(--accent-blue); background: rgba(59,130,246,0.10); padding: 2px 10px; border-radius: 8px; letter-spacing: 1px; }
+    .class-card-count { font-size: 0.8rem; color: var(--text-muted); }
+    .class-card-name { font-size: 1.15rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.5rem; }
+    .class-card-courses { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.7rem; }
+    .class-card-tag { font-size: 0.72rem; color: var(--text-secondary); background: rgba(139,92,246,0.08); border: 1px solid rgba(139,92,246,0.16); padding: 2px 9px; border-radius: 10px; }
+    .class-card-actions { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; }
+    .class-card-btn {
+        border: 1px solid var(--border); background: var(--bg-card); cursor: pointer;
+        border-radius: 8px; padding: 5px 12px; font-size: 0.78rem; font-weight: 600;
+        color: var(--text-secondary); text-decoration: none; transition: all 0.15s ease; font-family: inherit;
+    }
+    .class-card-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .class-card-btn.primary { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; border-color: transparent; }
+    .class-card-btn.primary:hover { color: #fff; filter: brightness(1.05); }
+
+    /* 装饰插画 */
+    .cm-deco { position: absolute; z-index: 0; pointer-events: none; opacity: 0.55; }
+    .cm-deco-bl { left: 0; bottom: -18px; width: 140px; }
+    .cm-deco-br { right: 0; bottom: 0; width: 100px; }
+
+    @media (max-width: 992px) {
+        .class-manage-left, .class-manage-right { width: 100%; }
+    }
+
+    .course-section-head { display: flex; align-items: baseline; gap: 0.6rem; margin: 0.4rem 0 0.9rem; }
+    .course-section-title { font-size: 1.05rem; font-weight: 700; color: var(--text-primary); letter-spacing: 1px; }
+    .course-section-count { font-size: 0.78rem; color: var(--text-muted); }
+
+    .course-grid {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem;
+    }
+    .course-card {
+        position: relative; overflow: hidden;
+        background: linear-gradient(160deg, var(--bg-card), rgba(139,92,246,0.04));
+        border: 1px solid rgba(99,102,241,0.16);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-card);
+        padding: 1.2rem 1.3rem 1.1rem;
+        min-height: 210px;
+        display: flex; flex-direction: column;
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .course-card:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(99,102,241,0.14); }
+    .course-card::after {
+        content: ''; position: absolute; right: -24px; top: -24px;
+        width: 84px; height: 84px; border-radius: 50%;
+        background: rgba(250,204,21,0.16);
+        pointer-events: none;
+    }
+    .course-card-top { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; }
+    .course-card-icon {
+        width: 46px; height: 46px; border-radius: 13px; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
+        background: linear-gradient(135deg, rgba(59,130,246,0.12), rgba(139,92,246,0.12));
+    }
+    .course-card-name { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .course-card-desc {
+        flex: 1; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6;
+        margin-bottom: 0.8rem; word-break: break-word;
+        display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .course-card-actions { display: flex; gap: 0.5rem; align-items: center; }
+    .course-card-btn {
+        border: 1px solid var(--border); background: var(--bg-card); cursor: pointer;
+        border-radius: 8px; padding: 5px 12px; font-size: 0.8rem; font-weight: 600;
+        color: var(--text-secondary); transition: all 0.15s ease; font-family: inherit;
+    }
+    .course-card-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .course-card-btn.danger:hover { border-color: var(--accent-red); color: var(--accent-red); }
+    .course-card.editing { min-height: auto; }
+    .course-card.editing .course-edit-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.6rem; }
+    .course-edit-input {
+        border: 1px solid var(--border); border-radius: var(--radius-sm);
+        background: var(--bg-input); color: var(--text-primary);
+        padding: 7px 10px; font-size: 0.85rem; outline: none; font-family: inherit; width: 100%;
+        margin-bottom: 0.5rem;
+    }
+    .course-edit-input:focus { border-color: var(--accent-blue); }
+
+    @media (max-width: 576px) {
+        .course-create-illus { width: 120px; height: 120px; }
+    }
+
+    .graph-wrapper {
+        background: var(--bg-card);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-card);
+        border: 1px solid var(--border);
+        overflow: hidden;
+        position: relative;
+        margin-bottom: 1rem;
+        min-height: 420px;   /* 未选课程时保持容器高度，确保「请选择课程」提示可见 */
+    }
+    #graph-box {
+        width: 100%;
+        height: calc(100vh - 170px);
+        min-height: 650px;
+    }
+    .graph-wrapper.is-fullscreen {
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        width: 100%; height: 100vh;
+        margin: 0; border-radius: 0;
+        z-index: 10000;
+        display: flex; flex-direction: column;
+    }
+    .graph-wrapper.is-fullscreen #graph-box {
+        flex: 1; height: auto; min-height: 0;
+    }
+    .graph-fs-btn {
+        position: absolute; bottom: 14px; right: 14px; z-index: 15;
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 12px; padding: 6px 12px; cursor: pointer;
+        font-size: 0.85rem; color: var(--text-secondary);
+        box-shadow: var(--shadow-card); font-family: inherit;
+    }
+    .graph-fs-close {
+        position: absolute; top: 14px; right: 14px; z-index: 16;
+        display: none; background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 50%; width: 34px; height: 34px; cursor: pointer;
+        font-size: 1rem; line-height: 1; color: var(--text-secondary);
+        box-shadow: var(--shadow-card); font-family: inherit;
+    }
+    .graph-wrapper.is-fullscreen .graph-fs-close { display: block; }
+    /* Category filter chips */
+    .cat-filter-btn {
+        border: 1px solid var(--border);
+        background: var(--bg-primary);
+        color: var(--text-secondary);
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+    .cat-filter-btn.active, .cat-filter-btn:hover {
+        background: var(--accent-cyan);
+        color: #fff;
+        border-color: var(--accent-cyan);
+    }
+    .cat-filter-chip {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 2px 8px; border-radius: 12px;
+        border: 1.5px solid #ddd; background: #fff;
+        font-size: 0.72rem; cursor: pointer;
+        transition: all 0.15s; user-select: none;
+    }
+    .cat-filter-chip:hover { opacity: 0.85; }
+    .cat-filter-chip:has(input:not(:checked)) {
+        opacity: 0.45; background: #f5f5f5;
+    }
+    .cat-dot {
+        display: inline-block; width: 8px; height: 8px;
+        border-radius: 50%; flex-shrink: 0;
+    }
+    .cat-panel {
+        position: absolute;
+        bottom: 12px; right: 12px;
+        width: 232px; max-height: calc(100% - 24px);
+        display: flex; flex-direction: column;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-lg);
+        z-index: 15;
+        overflow: hidden;
+    }
+    .cat-panel.collapsed .cat-panel-list,
+    .cat-panel.collapsed .cat-panel-hint { display: none; }
+    .cat-panel-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 8px 12px; border-bottom: 1px solid var(--border);
+        background: var(--bg-primary);
+    }
+    .cat-panel-title { font-weight: 700; font-size: 0.8rem; color: var(--text-primary); }
+    .cat-panel-collapse {
+        border: 1px solid var(--border); background: #fff; color: var(--text-secondary);
+        border-radius: 10px; cursor: pointer; font-size: 0.7rem; padding: 3px 9px;
+        font-family: inherit; transition: all 0.15s;
+    }
+    .cat-panel-collapse:hover { background: var(--accent-cyan); color: #fff; border-color: var(--accent-cyan); }
+    .cat-panel-list { overflow-y: auto; padding: 6px 8px; flex: 1; }
+    .cat-panel-item {
+        display: flex; align-items: center; gap: 6px;
+        padding: 5px 6px; border-radius: 10px; cursor: pointer;
+        font-size: 0.78rem; user-select: none; transition: all 0.15s;
+    }
+    .cat-panel-item:hover { background: rgba(0,136,204,0.06); }
+    .cat-panel-item input { accent-color: var(--accent-cyan); cursor: pointer; flex-shrink: 0; }
+    .cat-panel-name { flex: 1; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cat-panel-count { color: var(--text-muted); font-size: 0.7rem; flex-shrink: 0; }
+    .cat-panel-item:has(input:not(:checked)) .cat-panel-name { color: var(--text-muted); }
+    .cat-panel-hint {
+        padding: 6px 12px; border-top: 1px solid var(--border);
+        font-size: 0.68rem; line-height: 1.5; color: var(--text-muted); background: var(--bg-primary);
+    }
+    .loading-overlay {
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(237,242,248,0.9);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+        border-radius: var(--radius);
+    }
+
+    /* 知识点列表 */
+    .kp-list {
+        max-height: 220px;
+        overflow-y: auto;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+    }
+    .kp-list-item {
+        display: flex;
+        align-items: center;
+        padding: 0.35rem 0.6rem;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.88rem;
+        gap: 6px;
+        transition: background 0.2s;
+    }
+    .kp-list-item:hover { background: var(--bg-card-hover); }
+    .kp-list-item:last-child { border-bottom: none; }
+    .kp-list-item .kp-id { font-family: inherit; color: var(--accent-pink); font-weight: 600; min-width: 65px; font-size: 0.85rem; }
+    .kp-list-item .kp-name { flex: 1; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* 行内确认状态 */
+    .kp-list-item.confirming {
+        background: rgba(245,158,11,0.08) !important;
+        border-bottom-color: var(--accent-orange);
+        flex-wrap: wrap;
+    }
+    .kp-list-item .normal-view { display: flex; align-items: center; flex: 1; gap: 6px; min-width: 0; }
+    .kp-list-item.confirming .normal-view { flex: none; width: 100%; }
+    .kp-list-item .confirm-row {
+        display: none;
+        width: 100%;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        padding-top: 4px;
+    }
+    .kp-list-item.confirming .confirm-row { display: flex; }
+    .kp-list-item .del-btn {
+        font-size: 0.85rem;
+        background: none;
+        border: 1px solid rgba(239,68,68,0.2);
+        border-radius: 8px;
+        cursor: pointer;
+        padding: 2px 6px;
+        transition: all 0.15s;
+        flex-shrink: 0;
+    }
+    .kp-list-item .del-btn:hover { background: rgba(239,68,68,0.1); transform: scale(1.1); }
+    .kp-list-item.confirming .del-btn { display: none; }
+    .kp-list-item .difficulty-tag {
+        font-size: 0.7rem;
+        color: var(--text-secondary);
+        flex-shrink: 0;
+    }
+    .btn-inline {
+        font-family: inherit;
+        border-radius: 10px;
+        padding: 2px 12px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        border: 2px solid;
+        cursor: pointer;
+        background: var(--bg-card);
+        transition: all 0.15s;
+    }
+    .btn-inline-yes { border-color: var(--accent-red); color: var(--accent-red); }
+    .btn-inline-yes:hover { background: var(--accent-red); color: #fff; }
+    .btn-inline-no { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .btn-inline-no:hover { background: var(--accent-cyan); color: #fff; }
+
+    .op-toast {
+        position: fixed; top: 80px; right: 20px;
+        z-index: 9999;
+        padding: 0.7rem 1.4rem;
+        border-radius: 18px 22px 15px 20px;
+        font-family: inherit;
+        font-weight: 600;
+        box-shadow: var(--shadow-card);
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+        display: none;
+        animation: popIn 0.4s ease;
+    }
+
+    .popup-overlay {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        z-index: 2000;
+        align-items: flex-start;
+        justify-content: center;
+        padding-top: 8vh;
+        background: rgba(0,0,0,0.3);
+    }
+    .popup-overlay.show { display: flex; }
+    .popup-box {
+        background: var(--bg-card);
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        box-shadow: 6px 6px 0 rgba(74,55,40,0.08), 0 16px 36px rgba(0,0,0,0.10);
+        max-width: 700px;
+        width: 92%;
+        max-height: 85vh;
+        display: flex;
+        flex-direction: column;
+        animation: popIn 0.25s ease;
+    }
+    .popup-header {
+        border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+        border-bottom: 1px solid rgba(0,136,204,0.2);
+        padding: 0.7rem 1.2rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .popup-title {
+        font-family: inherit;
+        color: var(--text-primary);
+        font-size: 1.1rem;
+        letter-spacing: 1px;
+    }
+    .popup-close {
+        background: none; border: none;
+        font-size: 1.3rem; cursor: pointer;
+        color: var(--text-muted);
+        padding: 0 4px;
+    }
+    .popup-close:hover { color: var(--accent-red); }
+    .popup-body { padding: 1rem; overflow-y: auto; }
+    .popup-footer {
+        padding: 0.7rem 1.2rem;
+        text-align: right;
+        border-top: 1px solid var(--border);
+    }
+    .kp-select-cat {
+        font-size: 0.9rem; font-weight: 600;
+        color: var(--text-primary);
+        padding: 6px 0 2px 0;
+        border-bottom: 1px dashed var(--border);
+        margin-bottom: 4px;
+    }
+    .kp-select-item { display: inline-block; margin: 2px 4px; }
+    .kp-select-item label {
+        font-size: 0.82rem; padding: 2px 8px;
+        border-radius: 12px; cursor: pointer;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        user-select: none; transition: all 0.15s;
+    }
+    .kp-select-item input:checked + label {
+        background: rgba(0,136,204,0.1);
+        border-color: var(--accent-cyan);
+        color: var(--accent-cyan);
+    }
+    .kp-select-item input { display: none; }
+    .kp-select-body { max-height: 45vh; overflow-y: auto; padding: 0.5rem; }
+
+    @media (max-width: 768px) {
+        #graph-box { height: 50vh; min-height: 300px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="container" style="margin-bottom:0.6rem;">
+    <h4 style="font-family:inherit;color:var(--text-primary);letter-spacing:2px;margin:0;">🏫 教师管理 · 知识图谱</h4>
+</div>
+
+<div class="workbench">
+    <div class="workbench-topbar">
+        <aside class="workbench-sidebar">
+            <div class="workbench-sidebar-title">🏫 工作台</div>
+            <ul class="workbench-menu">
+                <li class="workbench-menu-item active" data-view="view-graph-manage" onclick="switchView('view-graph-manage')">📊 知识图谱管理</li>
+                <li class="workbench-menu-item" data-view="view-course-class" onclick="switchView('view-course-class')">📚 课程与班级</li>
+                <li class="workbench-menu-item" data-view="view-mastery" onclick="switchView('view-mastery')">📈 学情统计</li>
+            </ul>
+        </aside>
+        <div class="workbench-topbar-actions">
+            <select id="courseSelect" class="form-control input-doodle" style="width:200px;font-size:0.85rem;"
+                    onchange="switchCourse()">
+                <option value="">加载课程...</option>
+            </select>
+            <a href="{% url 'student' %}" style="font-family:inherit;color:var(--accent-pink);font-weight:600;border-bottom:2px dotted var(--accent-pink);text-decoration:none;font-size:0.85rem;">切换到学生端 →</a>
+        </div>
+    </div>
+    <div class="workbench-content">
+<div class="container">
+
+<div class="workbench-view active" id="view-graph-manage">
+<div class="kgm-layout">
+
+    <!-- 顶部通栏：文档解析 -->
+    <div class="op-card kgm-top">
+        <div class="card-header">📄 文档解析 → 知识图谱（PDF / TXT / DOCX）</div>
+        <div id="docPanel">
+            <div class="card-body">
+                <div class="d-flex gap-3 flex-wrap align-items-center">
+                    <input type="file" id="docFile" accept=".pdf,.txt,.docx" style="display:none;" onchange="uploadDoc()">
+                    <button class="btn btn-doodle btn-teal" onclick="document.getElementById('docFile').click()">📁 选择文件</button>
+                    <span style="font-size:0.8rem;color:var(--text-muted);">PDF / TXT / DOCX · 最大 200MB</span>
+                    <select id="extractCourseSelect" class="form-control input-doodle" style="width:180px;font-size:0.85rem;">
+                        <option value="">选择写入课程...</option>
+                    </select>
+                    <span id="uploadStatus" style="font-family:inherit;color:var(--accent-cyan);display:none;">⏳ 解析中...</span>
+                </div>
+
+                <div id="parseResult" style="display:none;margin-top:0.6rem;">
+                    <div style="font-size:0.85rem;font-weight:600;color:var(--text-primary);margin-bottom:4px;">
+                        ② 解析结果 <span id="charInfo" style="color:var(--text-muted);font-weight:400;"></span>
+                        <button id="btnClearDoc" class="btn-inline btn-inline-no" style="font-size:0.7rem;padding:1px 8px;" onclick="clearDocument()">清空</button>
+                    </div>
+                    <textarea id="parsedText" class="form-control input-doodle" rows="4" placeholder="解析后的文本..." style="resize:vertical;font-size:0.85rem;margin-bottom:0.6rem;"></textarea>
+
+                    <div style="font-size:0.85rem;font-weight:600;color:var(--text-primary);margin-bottom:4px;">③ AI 智能抽取知识图谱</div>
+                    <button class="btn btn-doodle btn-orange btn-sm" id="btnExtract" onclick="aiExtract()">🤖 AI 提取知识点和关系</button>
+                    <span id="extractStatus" style="font-family:inherit;color:var(--accent-orange);display:none;margin-left:0.5rem;">⏳ AI正在分析...</span>
+
+                    <div id="extractPreview" style="display:none;margin-top:0.8rem;">
+                        <div style="font-size:0.85rem;font-weight:600;color:var(--text-primary);margin-bottom:4px;">
+                            📋 识别结果预览（<span id="previewCount">0</span>个知识点）
+                            <span style="font-weight:400;color:var(--text-muted);">· 可修改 / 删除 / 新增后再写入</span>
+                        </div>
+                        <div id="previewList" style="max-height:420px;overflow-y:auto;margin-bottom:0.6rem;"></div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                            <button class="btn btn-doodle btn-teal btn-sm" onclick="addExtractedKp()">➕ 新增知识点</button>
+                            <button class="btn btn-doodle btn-pink" onclick="writeToGraph()">✅ 确认写入知识图谱</button>
+                            <span id="writeStatus" style="font-family:inherit;color:var(--accent-pink);display:none;">⏳ 写入中...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 下方左右分栏 -->
+    <div class="kgm-bottom">
+        <!-- 左侧：知识点管理 40% -->
+        <div class="kgm-left">
+            <div class="op-card">
+                <div class="card-header">🌸 知识点管理</div>
+                <div class="card-body">
+                    <div id="addPanel">
+                        <input type="hidden" id="old_kp_id" value="">
+                        <div class="kgm-add-toggle" onclick="toggleAddForm()">
+                            <span>✏️ <span id="addModeLabel">新增</span>知识点</span>
+                            <span class="kgm-add-chevron" id="addToggleIcon">▸</span>
+                        </div>
+                        <div id="addFormBody" style="display:none;">
+                            <div style="font-size:0.8rem;font-weight:600;">编号 <span style="color:var(--accent-cyan);font-size:0.7rem;" id="idHint">(自动)</span></div>
+                            <input class="form-control input-doodle" id="add_id" style="font-family:inherit;font-size:0.9rem;margin-bottom:0.5rem;">
+                        <div style="font-size:0.8rem;font-weight:600;">名称 *</div>
+                        <input class="form-control input-doodle" id="add_name" placeholder="知识点名称" style="margin-bottom:0.5rem;">
+                        <div class="row g-2" style="margin:0;">
+                            <div class="col-6 pe-1">
+                                <div style="font-size:0.8rem;font-weight:600;">分类 *</div>
+                                <input class="form-control input-doodle" id="add_cat" placeholder="如 传输层">
+                            </div>
+                            <div class="col-6 ps-1">
+                                <div style="font-size:0.8rem;font-weight:600;">难度</div>
+                                <select class="form-control input-doodle" id="add_diff">
+                                    <option value="1">1 简单</option>
+                                    <option value="2">2 中等</option>
+                                    <option value="3">3 困难</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="font-size:0.8rem;font-weight:600;margin-top:0.5rem;">简介 *</div>
+                        <input class="form-control input-doodle" id="add_cont" placeholder="简要描述..." style="margin-bottom:0.5rem;">
+                        <button class="btn btn-doodle btn-teal w-100" id="btnKpSubmit" onclick="submitKp()">✨ 新增</button>
+                        <div id="editCancelRow" style="display:none;margin-top:0.4rem;">
+                            <button class="btn-sm-doodle btn-delete" onclick="cancelEdit()">✕ 取消编辑</button>
+                        </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:0.9rem;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem;">
+                            <span style="font-size:0.85rem;font-weight:600;color:var(--text-primary);">📋 知识点列表</span>
+                        </div>
+                        <input type="text" id="delSearchInput" placeholder="🔍 搜索知识点名称 / ID..." oninput="filterDelKps()"
+                            style="width:100%;padding:0.4rem 0.7rem;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.88rem;font-family:inherit;outline:none;margin-bottom:0.5rem;">
+                        <div class="kp-list kgm-kp-list" id="kpList">
+                            <div style="text-align:center;padding:1.5rem;color:var(--text-muted);">加载中...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧：知识图谱可视化 60% -->
+        <div class="kgm-right">
+            <div class="op-card">
+                <div class="card-header kgm-card-head">
+                    <span>📊 知识图谱可视化</span>
+                    <span class="kgm-graph-tools">
+                        <button class="kgm-tool-btn" onclick="graphZoom(0.8)" title="缩小">➖ 缩小</button>
+                        <button class="kgm-tool-btn" onclick="graphZoom(1.25)" title="放大">➕ 放大</button>
+                        <button class="kgm-tool-btn" onclick="resetGraph()" title="重置视图">🔄 重置</button>
+                    </span>
+                </div>
+                <div class="graph-wrapper">
+                    <div id="categoryFilter" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;align-items:center;background:var(--bg-card);border-bottom:1px solid var(--border);">
+                        <span style="font-weight:700;font-size:0.8rem;color:var(--text-secondary);margin-right:4px;">分类筛选:</span>
+                        <button class="cat-filter-btn active" onclick="toggleAllCats(true)" style="font-size:0.7rem;padding:2px 8px;">全选</button>
+                        <button class="cat-filter-btn" onclick="toggleAllCats(false)" style="font-size:0.7rem;padding:2px 8px;">全不选</button>
+                        <span id="catCheckboxes" style="display:flex;flex-wrap:wrap;gap:4px;"></span>
+                        <span id="catCount" style="font-size:0.75rem;color:var(--text-muted);"></span>
+                        <span style="margin-left:auto;display:flex;gap:4px;align-items:center;flex-shrink:0;">
+                            <button class="cat-filter-btn" onclick="resetGraph()" style="font-size:0.7rem;padding:2px 8px;" title="一键全部折叠并回到干净初始状态">🔁 一键重置</button>
+                            <span style="font-weight:700;font-size:0.8rem;color:var(--text-secondary);margin-right:2px;">视图:</span>
+                            <button class="cat-filter-btn active" id="view3d" onclick="setGraphView('3d')" style="font-size:0.7rem;padding:2px 8px;">3D</button>
+                            <button class="cat-filter-btn" id="viewForce" onclick="setGraphView('force')" style="font-size:0.7rem;padding:2px 8px;">力导向</button>
+                        </span>
+                    </div>
+                    <div id="graph-box"></div>
+                    <button class="graph-fs-btn" id="graphFullscreenBtn" onclick="toggleGraphFullscreen()" title="放大到全屏">⛶ 全屏</button>
+                    <button class="graph-fs-close" onclick="toggleGraphFullscreen()" title="关闭全屏">✕</button>
+                    <div id="courseGate" style="display:flex;position:absolute;inset:0;z-index:20;background:var(--bg-card);align-items:center;justify-content:center;">
+                        <div style="text-align:center;color:var(--text-muted);">
+                            <div style="font-size:2.6rem;margin-bottom:0.6rem;">📚</div>
+                            <div style="font-size:1rem;">请先在上方选择课程，再查看知识图谱</div>
+                        </div>
+                    </div>
+                    <div class="loading-overlay" id="loadingOverlay">
+                        <div class="text-center">
+                            <div class="spinner-border" style="width:3rem;height:3rem;color:var(--accent-pink) !important;"></div>
+                            <p class="mt-2" style="font-family:inherit;">正在画图谱...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- 课程与班级 -->
+<div class="workbench-view" id="view-course-class">
+    <div class="ccm-layout">
+        <!-- 左栏：课程管理 -->
+        <div class="ccm-col ccm-col-course">
+            <div class="ccm-col-head"><span class="ccm-col-title">📚 课程管理</span></div>
+
+            <!-- 创建课程大卡片 -->
+            <div class="course-create-card">
+                <div class="course-create-illus" aria-hidden="true">
+                    <svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;display:block;" role="img" aria-label="任务办公插图">
+                        <defs>
+                            <linearGradient id="illBg" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="#e0e7ff"/>
+                                <stop offset="1" stop-color="#ede9fe"/>
+                            </linearGradient>
+                            <linearGradient id="illAccent" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="#8b5cf6"/>
+                                <stop offset="1" stop-color="#6366f1"/>
+                            </linearGradient>
+                        </defs>
+                        <rect x="2" y="2" width="156" height="156" rx="28" fill="url(#illBg)"/>
+                        <!-- 桌面 -->
+                        <rect x="18" y="118" width="124" height="10" rx="5" fill="#6366f1" opacity="0.32"/>
+                        <!-- 人物 -->
+                        <circle cx="78" cy="74" r="17" fill="#c7d2fe"/>
+                        <path d="M78 92c-20 0-33 10-36 26h72c-3-16-16-26-36-26z" fill="#a5b4fc"/>
+                        <rect x="46" y="104" width="10" height="15" rx="5" fill="#a5b4fc"/>
+                        <rect x="100" y="104" width="10" height="15" rx="5" fill="#a5b4fc"/>
+                        <!-- 笔记本电脑 -->
+                        <rect x="58" y="110" width="40" height="8" rx="3" fill="#6366f1"/>
+                        <rect x="62" y="92" width="32" height="18" rx="3" fill="#8b5cf6"/>
+                        <rect x="65" y="95" width="26" height="11" rx="1.5" fill="#e0e7ff"/>
+                        <!-- 顶部任务清单卡片 -->
+                        <rect x="104" y="18" width="44" height="46" rx="9" fill="#ffffff"/>
+                        <rect x="104" y="18" width="44" height="12" rx="9" fill="url(#illAccent)"/>
+                        <rect x="104" y="23" width="44" height="7" fill="url(#illAccent)"/>
+                        <rect x="112" y="38" width="12" height="12" rx="3.5" fill="#8b5cf6"/>
+                        <path d="M114.5 44 l2.5 2.5 l4.5 -4.5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="128" y="40" width="14" height="3.5" rx="1.75" fill="#c7d2fe"/>
+                        <rect x="112" y="54" width="12" height="12" rx="3.5" fill="#8b5cf6"/>
+                        <path d="M114.5 60 l2.5 2.5 l4.5 -4.5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="128" y="56" width="14" height="3.5" rx="1.75" fill="#c7d2fe"/>
+                        <!-- 柱状图卡片 -->
+                        <rect x="104" y="70" width="44" height="36" rx="9" fill="#ffffff"/>
+                        <rect x="112" y="90" width="7" height="10" rx="2" fill="#a5b4fc"/>
+                        <rect x="122" y="84" width="7" height="16" rx="2" fill="#8b5cf6"/>
+                        <rect x="132" y="78" width="7" height="22" rx="2" fill="#6366f1"/>
+                        <!-- 浅黄点缀 -->
+                        <circle cx="30" cy="26" r="5" fill="#fde68a"/>
+                        <circle cx="22" cy="58" r="3" fill="#facc15"/>
+                        <circle cx="44" cy="22" r="2.5" fill="#fde68a"/>
+                    </svg>
+                </div>
+                <div class="course-create-body">
+                    <div class="course-create-title">✨ 创建课程</div>
+                    <div class="course-create-sub">新建一门课程，开启知识图谱教学之旅</div>
+                    <div class="course-create-inputs">
+                        <input class="form-control input-doodle course-create-input" id="courseName" placeholder="课程名称（如：计算机组成原理）">
+                        <textarea class="form-control input-doodle course-create-input course-create-desc" id="courseDesc" rows="3" placeholder="课程简介（可选）"></textarea>
+                    </div>
+                    <button class="btn btn-doodle btn-blue" onclick="createNewCourse()">🚀 创建课程</button>
+                </div>
+            </div>
+
+            <!-- 我的课程 -->
+            <div class="course-section-head">
+                <span class="course-section-title">📋 我的课程</span>
+                <span class="course-section-count" id="courseCount"></span>
+            </div>
+            <div class="course-grid" id="teacherCourseList">
+                <div style="color:var(--text-muted);">加载中...</div>
+            </div>
+        </div>
+
+        <!-- 右栏：班级管理 -->
+        <div class="ccm-col ccm-col-class">
+            <div class="ccm-col-head"><span class="ccm-col-title">🏫 班级管理</span></div>
+
+            <!-- 创建班级 -->
+            <div class="cm-fn-card">
+                <div class="cm-fn-icon">🏫</div>
+                <div class="cm-fn-body">
+                    <div class="cm-fn-title">创建班级</div>
+                    <div class="cm-fn-desc">输入班级名称，自动生成6位班级代号</div>
+                    <div class="cm-create-row">
+                        <input class="form-control input-doodle" id="className" placeholder="班级名称（如：计网1班）">
+                        <button class="btn btn-doodle btn-blue btn-sm" onclick="createClass()">创建班级</button>
+                    </div>
+                    <div id="newClassCode" class="cm-new-code" style="display:none;"></div>
+                </div>
+            </div>
+
+            <!-- 快捷操作 -->
+            <div class="class-toolbar">
+                <button class="class-card-btn" onclick="openTaskPopup(null)">📝 发布任务</button>
+                <button class="class-card-btn" onclick="openHistoryTask()">🕘 历史任务</button>
+                <button class="class-card-btn" onclick="openTaskManage()">📋 任务与提交</button>
+            </div>
+
+            <!-- 我的班级 -->
+            <div class="class-manage-head">
+                <span class="class-manage-title">📋 我的班级</span>
+                <span class="class-manage-count" id="classManageCount"></span>
+            </div>
+            <div class="class-card-list" id="teacherClassList">
+                <div style="color:var(--text-muted);">加载中...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 学情统计 — 默认收起 -->
+<div class="workbench-view" id="view-mastery">
+<div class="row mb-3">
+        <div class="col-12">
+            <div class="op-card" style="border-color:rgba(239,68,68,0.12);">
+                <div class="card-header"
+                     style="background:linear-gradient(135deg,#FFF0E8,#FFF5F0);font-size:1.1rem;">
+                    📊 学情统计 · 知识点掌握率
+                </div>
+                <div id="masteryPanel">
+                    <div class="card-body">
+                        <div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
+                            <select id="masteryCourseSelect" class="form-control input-doodle" style="width:200px;font-size:0.9rem;"
+                                    onchange="loadMasteryStats()">
+                                <option value="">📚 选择课程...</option>
+                            </select>
+                            <select id="masteryClassSelect" class="form-control input-doodle" style="width:200px;font-size:0.9rem;"
+                                    onchange="loadMasteryStats()">
+                                <option value="">🌍 所有学生</option>
+                            </select>
+                            <button class="btn btn-doodle btn-pink btn-sm" id="btnCompareClass" style="display:none;"
+                                    onclick="toggleClassCompare()">📊 对比所有学生</button>
+                            <button class="btn btn-doodle btn-orange" id="btnAiPlan" style="display:none;"
+                                    onclick="generateTeachingPlan()">🤖 AI 生成教学计划</button>
+                            <button class="btn btn-doodle btn-teal" id="btnTeacherVideo" style="display:none;"
+                                    onclick="generateTeacherVideo()">🎬 生成教学视频</button>
+                            <button class="btn btn-doodle btn-purple" id="btnTeacherVideoList" style="display:none;"
+                                    onclick="openTeacherVideos()">📼 我的教学视频</button>
+                        </div>
+                        <div id="classCompareArea" style="display:none;"></div>
+                        <div id="masteryStatsTable" style="font-size:0.9rem;color:var(--text-muted);">
+                            <div style="text-align:center;padding:2rem;">
+                                <span style="font-size:2rem;">📊</span>
+                                <p>选择课程查看学生的知识点掌握情况</p>
+                                <p style="font-size:0.8rem;">低掌握率的知识点会被标红，需要重点备课哦~</p>
+                            </div>
+                        </div>
+                        <div id="aiPlanResult" style="display:none;margin-top:1rem;padding:1rem;background:#FFFEF5;
+                            border:2px solid var(--accent-orange);border-radius:var(--radius);font-size:0.9rem;line-height:1.8;white-space:pre-wrap;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+</div>
+</div>
+</div>
+
+<div class="op-toast" id="opToast"></div>
+
+<!-- 发布学习任务弹窗 -->
+<div class="popup-overlay" id="taskPopupOverlay" style="z-index:3000;">
+    <div class="popup-box" style="max-width:840px;">
+        <div class="popup-header" style="background:rgba(236,72,153,0.08);border-bottom:1px solid var(--accent-pink);">
+            <span class="popup-title" id="taskPopupTitle">📝 发布班级任务</span>
+            <button class="popup-close" onclick="closeTaskPopup()">✕</button>
+        </div>
+        <div class="popup-body" style="padding:0.8rem;max-height:72vh;overflow-y:auto;">
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">选择班级</div>
+                    <select class="form-select input-doodle" id="taskClassSelect" onchange="onTaskClassChange()"></select>
+                </div>
+                <div class="col-md-6">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">任务类型</div>
+                    <select class="form-select input-doodle" id="taskTypeSelect" onchange="onTaskTypeChange()">
+                        <option value="quiz">📝 在线测验</option>
+                        <option value="doc">📄 资料任务</option>
+                        <option value="homework">📤 作业（学生提交）</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">任务标题</div>
+                    <input class="form-control input-doodle" id="taskTitle" placeholder="如：掌握SQL基本查询语法">
+                </div>
+                <div class="col-12">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">任务说明（可选）</div>
+                    <textarea class="form-control input-doodle" id="taskDesc" rows="2" placeholder="任务要求、注意事项..."></textarea>
+                </div>
+                <div class="col-md-6">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">选择课程</div>
+                    <select class="form-select input-doodle" id="taskCourseSelect" onchange="onTaskCourseChange()">
+                        <option value="">-- 请选择课程 --</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">截止时间（可选）</div>
+                    <input type="datetime-local" class="form-control input-doodle" id="taskDeadline">
+                </div>
+                <div class="col-md-3">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">主观题批改</div>
+                    <select class="form-select input-doodle" id="taskGradingMode">
+                        <option value="ai">🤖 AI 批改</option>
+                        <option value="manual">✍️ 手动批改</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="taskKpArea" style="display:none;margin-top:0.6rem;">
+                <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">
+                    选择知识点 <span style="font-weight:400;font-size:0.75rem;color:var(--text-muted);">（不选默认全部）</span>
+                </div>
+                <div style="margin-bottom:4px;">
+                    <button class="btn btn-doodle btn-sm" onclick="taskKpAll(true)" style="font-size:0.7rem;margin-right:4px;">全选</button>
+                    <button class="btn btn-doodle btn-sm" onclick="taskKpAll(false)" style="font-size:0.7rem;">全不选</button>
+                    <span style="margin-left:8px;font-size:0.78rem;color:var(--text-muted);">已选 <b id="taskKpCount">0</b> 个</span>
+                </div>
+                <div class="kp-select-body" id="taskKpBody"></div>
+            </div>
+
+            <div id="taskQuizArea" style="display:none;margin-top:0.6rem;">
+                <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">🤖 AI 生成试题</div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px;">
+                    <label style="font-size:0.8rem;"><input type="checkbox" class="quizTypeCb" value="single" checked> 单选</label>
+                    <label style="font-size:0.8rem;"><input type="checkbox" class="quizTypeCb" value="multiple" checked> 多选</label>
+                    <label style="font-size:0.8rem;"><input type="checkbox" class="quizTypeCb" value="judge" checked> 判断</label>
+                    <label style="font-size:0.8rem;"><input type="checkbox" class="quizTypeCb" value="fill"> 填空</label>
+                    <label style="font-size:0.8rem;"><input type="checkbox" class="quizTypeCb" value="short"> 简答</label>
+                    <span style="margin-left:4px;font-size:0.8rem;">题数</span>
+                    <input type="number" id="taskQuizCount" value="10" min="1" max="30" class="form-control input-doodle" style="width:62px;">
+                    <button class="btn btn-doodle btn-orange btn-sm" onclick="generateQuiz()">✨ 生成</button>
+                    <span id="taskQuizStatus" style="font-size:0.75rem;color:var(--text-muted);"></span>
+                </div>
+                <div id="taskQuizPreview" style="max-height:300px;overflow-y:auto;"></div>
+            </div>
+
+            <div id="taskAttachmentArea" style="display:none;margin-top:0.6rem;">
+                <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">📎 任务附件（可选，PDF/Word/图片等）</div>
+                <input type="file" id="taskAttachmentFile" style="display:none;" onchange="onTaskFileSelected()">
+                <button class="btn btn-doodle btn-teal btn-sm" onclick="document.getElementById('taskAttachmentFile').click()">选择文件</button>
+                <span id="taskAttachmentName" style="font-size:0.78rem;color:var(--accent-cyan);margin-left:6px;"></span>
+            </div>
+        </div>
+        <div class="popup-footer" style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:0.8rem;color:var(--text-muted);">💡 草稿学生不可见；发布后学生才能看到</span>
+            <div>
+                <button class="btn btn-doodle btn-teal btn-sm" onclick="closeTaskPopup()" style="margin-right:8px;">取消</button>
+                <button class="btn btn-doodle btn-teal btn-sm" id="taskSaveBtn" onclick="submitTask(false)" style="margin-right:8px;">💾 存草稿</button>
+                <button class="btn btn-doodle btn-pink btn-sm" id="taskPublishBtn" onclick="submitTask(true)">✅ 发布</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 任务与提交面板 -->
+<div class="popup-overlay" id="taskManageOverlay">
+    <div class="popup-box" style="max-width:920px;">
+        <div class="popup-header" style="background:rgba(0,136,204,0.08);border-bottom:1px solid var(--accent-cyan);">
+            <span class="popup-title">📋 任务与提交</span>
+            <button class="popup-close" onclick="closeTaskManage()">✕</button>
+        </div>
+        <div class="popup-body" style="padding:0.8rem;max-height:72vh;overflow-y:auto;">
+            <div class="mb-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span style="font-size:0.85rem;font-weight:600;">班级</span>
+                <select class="form-select input-doodle" id="taskManageClassSelect" onchange="loadTaskManageList()" style="width:200px;"></select>
+                <button class="btn btn-doodle btn-pink btn-sm" onclick="openTaskPopup(null)">📝 发布新任务</button>
+            </div>
+            <div id="taskManageList"></div>
+        </div>
+    </div>
+</div>
+
+<!-- 历史任务（发布任务内：查看 / 筛选 / 修改并重新发布） -->
+<div class="popup-overlay" id="historyTaskOverlay">
+    <div class="popup-box" style="max-width:920px;">
+        <div class="popup-header" style="background:rgba(236,72,153,0.08);border-bottom:1px solid var(--accent-pink);">
+            <span class="popup-title">🕘 历史任务</span>
+            <button class="popup-close" onclick="closeHistoryTask()">✕</button>
+        </div>
+        <div class="popup-body" style="padding:0.8rem;max-height:72vh;overflow-y:auto;">
+            <div class="mb-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span style="font-size:0.85rem;font-weight:600;">班级</span>
+                <select class="form-select input-doodle" id="historyClassSelect" onchange="loadHistoryTaskList()" style="width:200px;"></select>
+                <button class="btn btn-doodle btn-pink btn-sm" onclick="openTaskPopup(null)">📝 发布新任务</button>
+            </div>
+            <div class="mb-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:0.8rem;">
+                <input class="form-control input-doodle" id="historyFilterQ" placeholder="按任务标题筛选…" style="width:180px;" onkeydown="if(event.key==='Enter')loadHistoryTaskList()">
+                <span style="color:var(--text-muted);">发布时间</span>
+                <input type="date" class="form-control input-doodle" id="historyFilterFrom" style="width:145px;">
+                <span style="color:var(--text-muted);">至</span>
+                <input type="date" class="form-control input-doodle" id="historyFilterTo" style="width:145px;">
+                <button class="btn btn-doodle btn-blue btn-sm" onclick="loadHistoryTaskList()">🔍 筛选</button>
+                <button class="btn btn-doodle btn-teal btn-sm" onclick="resetHistoryFilter()">↺ 重置</button>
+            </div>
+            <div id="historyTaskList"></div>
+        </div>
+    </div>
+</div>
+
+<!-- 教师端教学视频播放器弹窗 -->
+<div class="badge-overlay" id="teacherVideoOverlay" style="display:none;">
+    <div class="badge-panel" style="max-width:1100px;width:95vw;max-height:95vh;display:flex;flex-direction:column;">
+        <div class="badge-header">
+            <span>🎬 教学PPT语音讲解</span>
+            <button onclick="closeTeacherVideo()" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--text-muted);">✕</button>
+        </div>
+        <!-- 幻灯片展示区 -->
+        <div style="flex:1;text-align:center;padding:0.4rem;background:#1a1a2e;border-radius:var(--radius-sm);min-height:400px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;">
+            <img id="teacherVideoSlideImage" src="" alt="幻灯片" style="max-width:100%;max-height:65vh;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,0.3);display:none;">
+            <div id="teacherVideoSlidePlaceholder" style="color:#ccc;padding:2rem;text-align:center;">
+                <div style="font-size:2rem;margin-bottom:0.5rem;">⏳</div>
+                <div>正在生成教学视频...</div>
+            </div>
+            <div id="teacherVideoSlideTitle" style="font-size:1.15rem;font-weight:700;color:#fff;margin-top:0.5rem;text-shadow:0 1px 3px rgba(0,0,0,0.5);"></div>
+        </div>
+        <!-- 进度条 -->
+        <div style="padding:0.4rem 0;text-align:center;">
+            <span id="teacherVideoSlideIndicator" style="font-size:0.85rem;color:var(--text-muted);">幻灯片 0/0</span>
+            <div style="height:4px;background:var(--border);border-radius:2px;margin:0.4rem 0;overflow:hidden;">
+                <div id="teacherVideoProgressBar" style="height:100%;width:0%;background:var(--accent-cyan);transition:width 0.3s;"></div>
+            </div>
+        </div>
+        <!-- 控制栏 - 已添加下载PPT按钮 -->
+        <div style="display:flex;align-items:center;gap:6px;padding:0.5rem;background:var(--bg-input);border-radius:var(--radius-sm);flex-wrap:wrap;">
+            <button class="btn btn-doodle btn-teal btn-sm" id="btnTeacherVideoPrev" onclick="prevTeacherSlide()">⏮</button>
+            <button class="btn btn-doodle btn-pink btn-sm" id="btnTeacherVideoPlay" onclick="toggleTeacherVideo()">▶ 播放</button>
+            <button class="btn btn-doodle btn-orange btn-sm" id="btnTeacherVideoPause" onclick="pauseTeacherVideo()" style="display:none;">⏸ 暂停</button>
+            <button class="btn btn-doodle btn-red btn-sm" id="btnTeacherVideoStop" onclick="stopTeacherVideo()">⏹ 停止</button>
+            <button class="btn btn-doodle btn-teal btn-sm" id="btnTeacherVideoNext" onclick="nextTeacherSlide()">⏭</button>
+            <button class="btn btn-doodle btn-success btn-sm" id="btnDownloadPPT" onclick="downloadPPT()" 
+        style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border-color:#16a34a;display:none;">
+    📥 下载PPT
+</button>
+            
+            <span id="teacherVideoStatus" style="font-size:0.82rem;color:var(--text-muted);">就绪</span>
+            <span style="flex:1;"></span>
+            <label style="font-size:0.8rem;cursor:pointer;user-select:none;color:var(--text-muted);">
+                <input type="checkbox" id="teacherVideoAutoPlay" checked> 自动播放下一页
+            </label>
+        </div>
+    </div>
+</div>
+
+<!-- 我的教学视频弹窗 -->
+<div class="badge-overlay" id="teacherVideosOverlay" style="display:none;">
+    <div class="badge-panel" style="max-width:820px;width:95vw;max-height:90vh;display:flex;flex-direction:column;">
+        <div class="badge-header">
+            <span>📼 我的教学视频</span>
+            <button onclick="closeTeacherVideos()" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--text-muted);">✕</button>
+        </div>
+        <div style="padding:0.5rem 0.8rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span style="font-size:0.85rem;color:var(--text-muted);">生成中的视频会在这里自动更新进度</span>
+            <button class="btn btn-doodle btn-sm" onclick="loadTeacherVideos()" style="font-size:0.78rem;">🔄 刷新</button>
+        </div>
+        <div id="teacherVideosBody" style="padding:0.8rem;max-height:60vh;overflow-y:auto;background:var(--bg-card);">
+            <div style="text-align:center;padding:2rem;color:var(--text-muted);">加载中...</div>
+        </div>
+    </div>
+</div>
+
+<!-- 右下角圆形悬浮 AI 助手头像 -->
+<div id="teacherAiFab" title="AI 助手"
+     style="position:fixed;bottom:30px;right:30px;z-index:1500;cursor:pointer;
+     width:60px;height:60px;background:linear-gradient(135deg,#8b5cf6,#6366f1);border-radius:50%;
+     box-shadow:0 4px 20px rgba(139,92,246,0.4);display:flex;align-items:center;justify-content:center;
+     font-size:2rem;user-select:none;transition:transform 0.3s ease, box-shadow 0.3s ease;"
+     onmouseover="this.style.transform='scale(1.1)';this.style.boxShadow='0 6px 26px rgba(139,92,246,0.55)';"
+     onmouseout="this.style.transform='scale(1)';this.style.boxShadow='0 4px 20px rgba(139,92,246,0.4)';"
+     onclick="showOpMsg('🤖 AI 助手已就绪：可在「学情统计」生成 AI 教学计划 / 在「文档解析」提取知识点', false)">
+    🤖
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let chart, graphData, currentCourse = '';
+let currentGraphView = '3d';  // 'layered' 分层 | 'force' 力导向 | '3d' 立体
+let expandedCats = new Set();    // 已展开的 level1 分类名（最多 2 个），右侧面板与点击分类球双向同步
+let hierarchy = null;            // 后端下发的聚合层级（根→分类→子主题→叶子）
+let lastAggMode = null;          // 上次聚合渲染的视图（layered/3d），用于视图切换时全量清空
+// 节点显示防抖：连续勾选 / 快速划过球体时合并重绘，避免频繁 dispose+init 增删 DOM 闪烁
+let renderTimer = null;
+function scheduleRender(delay) {
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = setTimeout(function() { renderTimer = null; renderFilteredGraph(); }, delay || 120);
+}
+let isEditing = false;
+// 教学视频播放器状态
+let teacherVideoSlides = [];
+let teacherVideoCurrentIndex = 0;
+let teacherVideoCurrentAudio = null;
+let teacherVideoIsPlaying = false;
+let teacherVideoAutoAdvanceTimeout = null;
+// 我的教学视频（后台生成 / 保存 / 删除）
+let savedTeacherVideos = [];
+let teacherVideosPollTimer = null;
+// 学情统计缓存
+let cachedMasteryStats = [];
+
+// 课程（只显示自己班级/名下的课程）
+function loadCourses() {
+    fetch('/course/my/')
+    .then(res => res.json())
+    .then(data => {
+        const sel = document.getElementById('courseSelect');
+        sel.innerHTML = '<option value="">请选择课程</option>';
+        (data.courses || []).forEach(c => {
+            sel.innerHTML += `<option value="${c.neo4j_id}">${c.name}</option>`;
+        });
+        // 进入页面先要求手动选择课程，不自动加载图谱
+        updateCourseGate();
+    });
+}
+
+// 根据是否已选择课程，切换图谱区的空状态
+function updateCourseGate() {
+    const hasCourse = !!currentCourse;
+    const gate = document.getElementById('courseGate');
+    const filter = document.getElementById('categoryFilter');
+    const box = document.getElementById('graph-box');
+    if (gate) gate.style.display = hasCourse ? 'none' : 'flex';
+    if (filter) filter.style.display = hasCourse ? 'flex' : 'none';
+    if (box) box.style.display = hasCourse ? 'block' : 'none';
+}
+
+// 放大到全屏弹窗（复用同一 chart 实例，功能不变；关闭后 resize 回正常尺寸）
+function toggleGraphFullscreen() {
+    const wrapper = document.querySelector('.graph-wrapper');
+    if (!wrapper) return;
+    const isFs = wrapper.classList.toggle('is-fullscreen');
+    const btn = document.getElementById('graphFullscreenBtn');
+    if (btn) {
+        btn.innerHTML = isFs ? '✕ 退出全屏' : '⛶ 全屏';
+        btn.title = isFs ? '退出全屏' : '放大到全屏';
+    }
+    if (chart) setTimeout(() => chart.resize(), 80);
+}
+
+function switchCourse() {
+    currentCourse = document.getElementById('courseSelect').value;
+    cancelEdit();
+    if (!currentCourse) { updateCourseGate(); return; }
+    initGraph();
+}
+
+function showOpMsg(msg, isError) {
+    const t = document.getElementById('opToast');
+    t.textContent = msg;
+    t.style.background = isError ? '#FFF5F5' : 'var(--bg-card)';
+    t.style.borderColor = isError ? 'var(--accent-red)' : 'var(--accent-cyan)';
+    t.style.display = 'block';
+    setTimeout(() => t.style.display = 'none', 2500);
+}
+
+function getNextId(nodes) {
+    let maxNum = 0;
+    nodes.forEach(n => {
+        const match = (n.id || '').match(/(\d+)/);
+        if (match) maxNum = Math.max(maxNum, parseInt(match[1]));
+    });
+    const prefix = nodes.length > 0 && nodes[0].id
+        ? nodes[0].id.replace(/\d+.*$/, '') : 'kp';
+    return prefix + String(maxNum + 1).padStart(3, '0');
+}
+
+// Light fresh pastel palette (airy, clean tones)
+const CAT_COLORS = [
+    '#FFE4E8', '#FFEDD5', '#DCF5E6', '#DFF0FB', '#EDE0F5',
+    '#FFF5D9', '#FFE0E0', '#D8EDFA', '#F0E4F8', '#D6F2F0',
+    '#FFE8DD', '#DEF2DB', '#F5EDE0', '#E6DEF2', '#FBE0ED'
+];
+let catColorMap = {};
+let activeCats = new Set();  // Currently visible categories
+
+function getCatColor(cat) {
+    if (!catColorMap[cat]) {
+        const idx = Object.keys(catColorMap).length % CAT_COLORS.length;
+        catColorMap[cat] = CAT_COLORS[idx];
+    }
+    return catColorMap[cat];
+}
+
+function darkenColor(hex, factor) {
+    const r = parseInt(hex.slice(1,3), 16);
+    const g = parseInt(hex.slice(3,5), 16);
+    const b = parseInt(hex.slice(5,7), 16);
+    return '#' + [Math.round(r*factor), Math.round(g*factor), Math.round(b*factor)]
+        .map(v => Math.min(255, v).toString(16).padStart(2,'0')).join('');
+}
+
+function lightenColor(hex, factor) {
+    const r = parseInt(hex.slice(1,3), 16);
+    const g = parseInt(hex.slice(3,5), 16);
+    const b = parseInt(hex.slice(5,7), 16);
+    return '#' + [Math.round(r + (255-r)*(1-factor)), Math.round(g + (255-g)*(1-factor)), Math.round(b + (255-b)*(1-factor))]
+        .map(v => Math.min(255, v).toString(16).padStart(2,'0')).join('');
+}
+
+// Fill: spread across full palette by node name hash → rich variety within each category
+function getNodeColor(nodeName, diff) {
+    let hash = 0;
+    for (let i = 0; i < (nodeName || '').length; i++) hash = ((hash << 5) - hash) + nodeName.charCodeAt(i);
+    hash = Math.abs(hash);
+    const base = CAT_COLORS[hash % CAT_COLORS.length];
+    // subtle difficulty tweak: hard=darker, easy=lighter
+    if (diff == 1) return lightenColor(base, 0.75);
+    if (diff == 3) return darkenColor(base, 0.88);
+    return base;
+}
+
+// Border: always category's uniform color → visual grouping by category
+function getNodeBorder(cat) {
+    return darkenColor(getCatColor(cat), 0.85);
+}
+
+function buildCatFilter() {
+    if (!graphData) return;
+    const cats = [...new Set(graphData.nodes.map(n => n.category || 'other'))].sort();
+    activeCats = new Set(cats);
+
+    let html = '';
+    cats.forEach(cat => {
+        const color = getCatColor(cat);
+        const count = graphData.nodes.filter(n => (n.category||'other') === cat).length;
+        html += `<label class="cat-filter-chip" style="border-color:${color};" data-cat="${cat.replace(/"/g,'&quot;')}">
+            <input type="checkbox" checked onchange="toggleCat('${cat.replace(/'/g,"\\'")}', this.checked)" style="display:none;">
+            <span class="cat-dot" style="background:${color};"></span>${cat} (${count})
+        </label>`;
+    });
+    document.getElementById('catCheckboxes').innerHTML = html;
+    updateCatCount();
+}
+
+function toggleCat(cat, show) {
+    if (show) activeCats.add(cat); else activeCats.delete(cat);
+    renderFilteredGraph();
+    updateCatCount();
+}
+
+function toggleAllCats(show) {
+    if (!graphData) return;
+    const cats = [...new Set(graphData.nodes.map(n => n.category || 'other'))];
+    if (show) cats.forEach(c => activeCats.add(c));
+    else activeCats.clear();
+    // Update checkboxes
+    document.querySelectorAll('#catCheckboxes input').forEach(cb => {
+        cb.checked = show;
+    });
+    renderFilteredGraph();
+    updateCatCount();
+}
+
+function updateCatCount() {
+    const visible = graphData ? graphData.nodes.filter(n => activeCats.has(n.category||'other')).length : 0;
+    const total = graphData ? graphData.nodes.length : 0;
+    document.getElementById('catCount').textContent = `显示 ${visible}/${total}`;
+}
+
+// ========== 右侧分类展开控制面板（分层/3D 视图专用，复选框为主、节点点击为辅）==========
+const MAX_EXPANDED_CATS = 2;
+
+function syncCatPanel() {
+    const panel = document.getElementById('catPanel');
+    if (!panel) return;
+    const isAgg = (currentGraphView === 'layered' || currentGraphView === '3d');
+    panel.style.display = isAgg ? 'flex' : 'none';
+    if (!isAgg || !hierarchy) return;
+    const list = document.getElementById('catPanelList');
+    if (!list) return;
+    let html = '';
+    (hierarchy.categories || []).forEach(cat => {
+        const checked = expandedCats.has(cat.name);
+        const active = activeCats.has(cat.name);
+        const color = getCatColor(cat.name);
+        html += '<label class="cat-panel-item" style="' + (active ? '' : 'opacity:.45;') + '">'
+            + '<input type="checkbox" ' + (checked ? 'checked' : '') + ' onchange="toggleExpandCat(this)" data-cat="' + cat.name.replace(/"/g, '&quot;') + '">'
+            + '<span class="cat-dot" style="background:' + color + ';"></span>'
+            + '<span class="cat-panel-name">' + cat.name + '</span>'
+            + '<span class="cat-panel-count">' + cat.count + '</span>'
+            + '</label>';
+    });
+    list.innerHTML = html;
+}
+
+function setCatExpanded(cat, expand) {
+    if (!cat) return;
+    if (expand) {
+        // 限制：同一时间最多展开 2 个一级分类，防止节点泛滥（超限时自动折叠最早展开的那个）
+        if (expandedCats.size >= MAX_EXPANDED_CATS && !expandedCats.has(cat)) {
+            expandedCats.delete([...expandedCats][0]);
+        }
+        expandedCats.add(cat);
+    } else {
+        expandedCats.delete(cat);
+    }
+    syncCatPanel();
+    scheduleRender();   // 防抖：连续勾选/快速点击球体时合并重绘，避免闪烁
+}
+
+function toggleExpandCat(cb) {
+    setCatExpanded(cb.dataset.cat, cb.checked);
+}
+
+function collapseAllCats() {
+    expandedCats.clear();
+    syncCatPanel();
+    scheduleRender();
+}
+
+function toggleCatPanel() {
+    const panel = document.getElementById('catPanel');
+    const btn = document.getElementById('catPanelToggleBtn');
+    if (!panel) return;
+    const collapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.textContent = collapsed ? '展开' : '收起';
+}
+
+// ========== 分层/立体布局：按「前置知识」关系计算学习层级 ==========
+function computeLayeredPositions(nodes, edges) {
+    const nodeIds = new Set(nodes.map(n => n.id));
+    const pre = (edges || []).filter(e => e.type === 'PREREQUISITE' && nodeIds.has(e.source) && nodeIds.has(e.target));
+    const adj = {}, indeg = {};
+    nodes.forEach(n => { adj[n.id] = []; indeg[n.id] = 0; });
+    pre.forEach(e => { adj[e.source].push(e.target); indeg[e.target]++; });
+
+    const depth = {};
+    const q = [];
+    nodes.forEach(n => { if (indeg[n.id] === 0) { depth[n.id] = 0; q.push(n.id); } });
+    while (q.length) {
+        const id = q.shift();
+        (adj[id] || []).forEach(t => {
+            if (depth[t] == null || depth[t] < depth[id] + 1) depth[t] = depth[id] + 1;
+            if (--indeg[t] === 0) q.push(t);
+        });
+    }
+    nodes.forEach(n => { if (depth[n.id] == null) depth[n.id] = (n.difficulty || 2) - 1; });
+    const maxDepth = Math.max(0, ...nodes.map(n => depth[n.id]));
+
+    const cats = [...new Set(nodes.map(n => n.category || 'other'))].sort();
+    const layers = {};
+    nodes.forEach(n => {
+        const d = depth[n.id], c = n.category || 'other';
+        layers[d] = layers[d] || {};
+        (layers[d][c] = layers[d][c] || []).push(n);
+    });
+
+    const maxLayerSize = Math.max(1, ...Object.values(layers).map(m => Object.values(m).reduce((s, arr) => s + arr.length, 0)));
+    const layerGapY = 300;
+    const nodeGapX = 200;
+    const subRowGapY = 110;
+    const layerGapZ = 280;
+    const maxPerRow = Math.max(4, Math.ceil(Math.sqrt(maxLayerSize * 1.6)));
+
+    const pos = {};
+    Object.keys(layers).forEach(dStr => {
+        const d = Number(dStr);
+        const y = (maxDepth / 2 - d) * layerGapY;
+        let items = [];
+        cats.forEach(c => { if (layers[d][c]) items = items.concat(layers[d][c].sort((a, b) => (a.name || '').localeCompare(b.name || ''))); });
+        const rows = Math.ceil(items.length / maxPerRow);
+        items.forEach((n, i) => {
+            const row = Math.floor(i / maxPerRow);
+            const col = i % maxPerRow;
+            const colsInRow = Math.min(maxPerRow, items.length - row * maxPerRow);
+            pos[n.id] = {
+                x: (col - (colsInRow - 1) / 2) * nodeGapX,
+                y: y + (row - (rows - 1) / 2) * subRowGapY,
+                z: (cats.indexOf(n.category || 'other') - (cats.length - 1) / 2) * layerGapZ,
+                depth: d
+            };
+        });
+    });
+    return { pos, maxDepth, cats };
+}
+
+function setGraphView(view) {
+    currentGraphView = view;
+    expandedCats.clear();   // 视图切换自动全部折叠，隔离各视图状态
+    ['layered', 'force', '3d'].forEach(v => {
+        const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+        const b = document.getElementById(id);
+        if (b) b.classList.toggle('active', v === view);
+    });
+    syncCatPanel();
+    if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+    renderFilteredGraph();
+}
+
+function resetGraph() {
+    expandedCats.clear();
+    if (graphData) {
+        activeCats = new Set([...new Set(graphData.nodes.map(n => n.category || 'other'))]);
+        document.querySelectorAll('#catCheckboxes input').forEach(cb => { cb.checked = true; });
+        updateCatCount();
+    }
+    currentGraphView = '3d';
+    ['layered','force','3d'].forEach(v => {
+        const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+        const b = document.getElementById(id);
+        if (b) b.classList.toggle('active', v === '3d');
+    });
+    syncCatPanel();
+    if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+    renderFilteredGraph();
+}
+
+// 画布缩放：2D 图调整 zoom，3D(graphGL) 调整视距距离
+function graphZoom(factor) {
+    if (!chart) return;
+    const opt = chart.getOption();
+    const series = (opt && opt.series && opt.series[0]) || null;
+    if (!series) return;
+    if (series.type === 'graphGL') {
+        const vc = series.viewControl || {};
+        const dist = vc.distance || 1700;
+        const nd = Math.max(80, Math.min(4200, Math.round(dist / factor)));
+        chart.setOption({ series: [{ viewControl: { distance: nd } }] });
+    } else {
+        const z = (series.zoom != null) ? series.zoom : 1;
+        const nz = Math.max(0.05, Math.min(20, z * factor));
+        chart.setOption({ series: [{ zoom: nz }] });
+    }
+}
+
+// ========== 聚合 + 点击懒加载（分层/3D 共用一套层级数据）==========
+function makeLeafNode(leaf, catName) {
+    return { id: leaf.id, name: leaf.name, level: 3, isAggregate: false, category: catName,
+        difficulty: leaf.difficulty, content: leaf.content,
+        symbolSize: 20, label: { show: false },
+        itemStyle: { color: getNodeColor(leaf.name || leaf.id, leaf.difficulty || 2), borderColor: getNodeBorder(catName), borderWidth: 1 } };
+}
+
+function buildAggregateNodes() {
+    const nodes = [], edges = [];
+    const rootId = '__root__';
+    nodes.push({ id: rootId, name: (hierarchy.root || {}).name || '知识图谱', level: 0, isAggregate: true,
+        category: '__root__', symbolSize: 70, label: { show: true, fontWeight: 'bold' },
+        itemStyle: { color: '#7C6FD0', borderColor: '#5A4FB8', borderWidth: 4, shadowBlur: 12, shadowColor: 'rgba(0,0,0,0.28)' },
+        emphasis: { itemStyle: { color: lightenColor('#7C6FD0', 0.6), borderColor: '#ffffff', borderWidth: 5, opacity: 1, shadowBlur: 20, shadowColor: '#7C6FD0' } } });
+
+    (hierarchy.categories || []).filter(c => activeCats.has(c.name)).forEach((cat, ci) => {
+        const catId = '__cat__' + ci;
+        const catColor = getCatColor(cat.name);
+        nodes.push({ id: catId, name: cat.name, level: 1, isAggregate: true, count: cat.count, category: cat.name,
+            symbolSize: 55, label: { show: true },
+            itemStyle: { color: catColor, borderColor: darkenColor(catColor, 0.65), borderWidth: 5, shadowBlur: 12, shadowColor: 'rgba(0,0,0,0.28)' },
+            emphasis: { itemStyle: { color: lightenColor(catColor, 0.55), borderColor: '#ffffff', borderWidth: 6, opacity: 1, shadowBlur: 22, shadowColor: catColor } } });
+        edges.push({ source: rootId, target: catId, type: 'CONTAINS' });
+
+        // 折叠：只渲染分类球；展开（勾选右侧面板 / 点击分类球）才渲染该分类的子主题球 + 全部叶子
+        if (!expandedCats.has(cat.name)) return;
+
+        if (cat.split) {
+            (cat.subtopics || []).forEach((sub, si) => {
+                const subId = catId + '__sub__' + si;
+                nodes.push({ id: subId, name: sub.name, level: 2, isAggregate: true, count: sub.count,
+                    category: cat.name, symbolSize: 44,
+                    label: { show: true, formatter: sub.name + ' (' + sub.count + '个)' },
+                    itemStyle: { color: lightenColor(catColor, 0.85), borderColor: darkenColor(catColor, 0.7), borderWidth: 3, shadowBlur: 8, shadowColor: 'rgba(0,0,0,0.2)' },
+                    emphasis: { itemStyle: { color: lightenColor(catColor, 0.6), borderColor: '#ffffff', borderWidth: 4, opacity: 1 } } });
+                edges.push({ source: catId, target: subId, type: 'CONTAINS' });
+                const leafSet = new Set(sub.kp_ids || []);
+                (graphData.nodes || []).forEach(leaf => {
+                    if (!leafSet.has(leaf.id)) return;
+                    nodes.push(makeLeafNode(leaf, cat.name));
+                    edges.push({ source: subId, target: leaf.id, type: 'CONTAINS' });
+                });
+            });
+        } else {
+            const leafSet = new Set(cat.kp_ids || []);
+            (graphData.nodes || []).forEach(leaf => {
+                if (!leafSet.has(leaf.id)) return;
+                nodes.push(makeLeafNode(leaf, cat.name));
+                edges.push({ source: catId, target: leaf.id, type: 'CONTAINS' });
+            });
+        }
+    });
+    return { nodes, edges };
+}
+
+function computeHierarchyPositions(agg, view) {
+    const pos = {}, children = {}, nodeMap = {};
+    agg.nodes.forEach(n => { children[n.id] = []; nodeMap[n.id] = n; });
+    agg.edges.forEach(e => { if (children[e.source]) children[e.source].push(e.target); });
+
+    const rootId = '__root__';
+    pos[rootId] = { x: 0, y: 0, z: 0 };
+    const cats = children[rootId] || [];
+    const N = cats.length;
+
+    if (view === '3d') {
+        // 3D 球面放射布局：子主题/叶子沿其父球「径向向外」偏移，用距离参数推开，避免展开后与父球糊成一团
+        const CAT_RADIUS = 700, SUB_RADIUS = 460, LEAF_RADIUS = 210, LEAF_RING = 230;
+        cats.forEach((catId, i) => {
+            const th = (2 * Math.PI * i) / Math.max(1, N);
+            const cx = CAT_RADIUS * Math.cos(th), cy = CAT_RADIUS * Math.sin(th);
+            const cz = 200 * Math.sin(2 * th);
+            pos[catId] = { x: cx, y: cy, z: cz };
+            const kids = children[catId] || [];
+            const subIds = kids.filter(id => nodeMap[id].level === 2);
+            const leafIds = kids.filter(id => nodeMap[id].level === 3);
+            subIds.forEach((subId, j) => {
+                const sa = (2 * Math.PI * j) / Math.max(1, subIds.length);
+                pos[subId] = { x: cx + SUB_RADIUS * Math.cos(sa), y: cy + SUB_RADIUS * Math.sin(sa), z: cz + (j % 2 ? 1 : -1) * 70 };
+                const leaves = children[subId] || [];
+                leaves.forEach((lid, k) => {
+                    const la = (2 * Math.PI * k) / Math.max(1, leaves.length);
+                    pos[lid] = { x: pos[subId].x + LEAF_RADIUS * Math.cos(la), y: pos[subId].y + LEAF_RADIUS * Math.sin(la), z: pos[subId].z + (k - (leaves.length - 1) / 2) * 26 };
+                });
+            });
+            leafIds.forEach((lid, k) => {
+                const la = (2 * Math.PI * k) / Math.max(1, leafIds.length);
+                pos[lid] = { x: cx + LEAF_RING * Math.cos(la), y: cy + LEAF_RING * Math.sin(la), z: cz + (k % 2 ? 1 : -1) * 32 };
+            });
+        });
+        return pos;
+    }
+
+    // 2D 分层：折叠分类紧凑网格在上，展开分类各占一个整宽横幅向下堆叠（避免节点重叠）
+    pos[rootId] = { x: 0, y: -260, z: 0 };
+    const expandedIds = cats.filter(id => (children[id] || []).length > 0);
+    const collapsedIds = cats.filter(id => (children[id] || []).length === 0);
+
+    // 折叠分类：紧凑网格（列数自适应）
+    const CCOLS = Math.max(6, Math.ceil(Math.sqrt(collapsedIds.length * 2)));
+    const COL_W = 220, ROW_H = 130;
+    collapsedIds.forEach((id, i) => {
+        const r = Math.floor(i / CCOLS), c = i % CCOLS;
+        const cin = Math.min(CCOLS, collapsedIds.length - r * CCOLS);
+        pos[id] = { x: (c - (cin - 1) / 2) * COL_W, y: r * ROW_H, z: 0 };
+    });
+
+    // 展开分类：每个占一整块，子主题横向散开（换行），叶子在其下网格
+    const SUB_GAP = 220, SUB_WRAP = 5, SUB_ROW_H = 130, LEAF_GAP = 34, LEAF_ROW = 42, LEAF_MAX = 12;
+    let yCursor = Math.ceil(collapsedIds.length / CCOLS) * ROW_H + 90;
+    expandedIds.forEach((catId) => {
+        const kids = children[catId] || [];
+        const subIds = kids.filter(id => nodeMap[id].level === 2);
+        const flatLeafIds = kids.filter(id => nodeMap[id].level === 3);
+        pos[catId] = { x: 0, y: yCursor, z: 0 };
+        const subStartY = yCursor + 90;
+        subIds.forEach((subId, j) => {
+            const sr = Math.floor(j / SUB_WRAP), sc = j % SUB_WRAP;
+            const rowCount = Math.min(SUB_WRAP, subIds.length - sr * SUB_WRAP);
+            const sx = (sc - (rowCount - 1) / 2) * SUB_GAP;
+            const sy = subStartY + sr * SUB_ROW_H;
+            pos[subId] = { x: sx, y: sy, z: 0 };
+            const leaves = children[subId] || [];
+            leaves.forEach((lid, k) => {
+                const lr = Math.floor(k / LEAF_MAX), lc = k % LEAF_MAX;
+                const colsInRow = Math.min(LEAF_MAX, leaves.length - lr * LEAF_MAX);
+                pos[lid] = { x: sx + (lc - (colsInRow - 1) / 2) * LEAF_GAP, y: sy + 70 + lr * LEAF_ROW, z: 0 };
+            });
+        });
+        flatLeafIds.forEach((lid, k) => {
+            const lr = Math.floor(k / LEAF_MAX), lc = k % LEAF_MAX;
+            const colsInRow = Math.min(LEAF_MAX, flatLeafIds.length - lr * LEAF_MAX);
+            pos[lid] = { x: (lc - (colsInRow - 1) / 2) * LEAF_GAP, y: subStartY + lr * LEAF_ROW, z: 0 };
+        });
+        // 累加当前横幅高度到下一个展开分类的起始位置
+        const subRows = Math.max(1, Math.ceil(subIds.length / SUB_WRAP));
+        const leafRows = subIds.length
+            ? Math.max(1, ...subIds.map(s => Math.ceil((children[s] || []).length / LEAF_MAX)))
+            : Math.max(1, Math.ceil(flatLeafIds.length / LEAF_MAX));
+        yCursor += 90 + (subIds.length ? subRows * SUB_ROW_H + leafRows * LEAF_ROW + 70 : leafRows * LEAF_ROW);
+        yCursor += 100;
+    });
+    return pos;
+}
+
+function renderAggregate() {
+    if (!hierarchy) { renderFilteredGraph(); return; }
+    const agg = buildAggregateNodes();
+    const pos = computeHierarchyPositions(agg, currentGraphView);
+    const nodes = agg.nodes.map(n => Object.assign({}, n, pos[n.id]));
+    const edges = agg.edges.map(e => ({ ...e, label: { show: false },
+        lineStyle: { color: '#C8BFA8', width: 1.4, curveness: 0.1, opacity: 0.55 } }));
+
+    const is3d = currentGraphView === '3d';
+    const tooltip = {
+        backgroundColor: '#fff', borderColor: '#D4C5B9', borderWidth: 2, borderRadius: 10, padding: [10, 14],
+        // pointer-events:none 让提示框不抢占球体鼠标事件；confine 防止提示框溢出图表边界，避免 hover 闪烁/遮挡
+        trigger: 'item', extraCssText: 'max-width:280px;white-space:normal;word-break:break-word;pointer-events:none;',
+        confine: true, enterable: false, triggerOn: 'mousemove',
+        formatter: p => {
+            if (p.dataType === 'edge') return '';
+            const d = p.data;
+            if (d.isAggregate) {
+                const hint = (d.level === 1) ? '<br/><small style="color:#B0A090;">💡 点击展开 / 收起该分类</small>' : '';
+                return `<div style="max-width:260px;word-break:break-word;"><b style="font-size:13px;">${escHtml(d.name)}</b><br/>
+                    <span style="font-size:10px;color:#888;">📦 ${d.count} 个知识点</span>${hint}</div>`;
+            }
+            return `<div style="max-width:270px;word-break:break-word;"><b style="font-size:13px;">${escHtml(d.name)}</b><br/>
+                <span style="font-size:10px;color:#888;">📂 ${escHtml(d.category || '')} | 难度${d.difficulty}</span><br/>
+                <span style="font-size:11px;line-height:1.5;">${escHtml((d.content || '').slice(0, 60))}${(d.content || '').length > 60 ? '…' : ''}</span></div>`;
+        }
+    };
+
+    // 2D 分层：计算包围盒 → 居中 → 按容器适配缩放
+    let zoom = 1, center = [0, 0];
+    if (!is3d) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        nodes.forEach(n => {
+            if (typeof n.x === 'number' && isFinite(n.x)) { minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x); }
+            if (typeof n.y === 'number' && isFinite(n.y)) { minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y); }
+        });
+        if (isFinite(minX)) {
+            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+            nodes.forEach(n => { if (typeof n.x === 'number') { n.x -= cx; n.y -= cy; } });
+            const extX = Math.max(1, maxX - minX), extY = Math.max(1, maxY - minY);
+            const el = chart.getDom();
+            const cw = (el && el.clientWidth) || 900, chh = (el && el.clientHeight) || 600;
+            zoom = Math.max(0.05, Math.min(2.5, Math.min(cw / extX, chh / extY) * 0.8));
+        }
+    }
+
+    // 关键修复：每次展开/收起都重建图表，保证新节点 100% 渲染
+    const dom = chart.getDom();
+    chart.dispose();
+    chart = echarts.init(dom);
+    lastAggMode = currentGraphView;
+
+    if (is3d) {
+        try {
+            chart.setOption({
+                title: { text: '知识图谱 · 3D（点击分类球展开）', left: 'center', top: 8,
+                    textStyle: { fontSize: 18, fontFamily: 'ZCOOL KuaiLe', color: '#4A3728' } },
+                tooltip: tooltip,
+                series: [{
+                    type: 'graphGL', layout: 'none', roam: true,
+                    // 关键：graphGL 默认 focusNodeAdjacency=true，hover 会 _downplayAll() 把其它节点全部变白。
+                    // 必须显式关闭，才能做到「只高亮当前节点、其它节点不变白不消失」。
+                    focusNodeAdjacency: false,
+                    viewControl: { autoRotate: false, projection: 'perspective', distance: 1700, minDistance: 300, maxDistance: 4200, alpha: 42, beta: 45 },
+                    symbolSize: (val, params) => (params && params.data && params.data.symbolSize) || 30,
+                    itemStyle: { opacity: 1 },
+                    lineStyle: { opacity: 0.5 },
+                    label: { show: true, fontSize: 11, color: '#4A3728' },
+                    emphasis: { itemStyle: { opacity: 1 }, lineStyle: { width: 3 } },
+                    data: nodes, links: edges
+                }]
+            });
+        } catch (e) {
+            showOpMsg('3D 组件加载失败（网络可能受限），已切回力导向视图', true);
+            currentGraphView = 'force';
+            ['layered','force','3d'].forEach(v => {
+                const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+                const b = document.getElementById(id);
+                if (b) b.classList.toggle('active', v === 'force');
+            });
+            renderFilteredGraph();
+            return;
+        }
+    } else {
+        chart.setOption({
+            title: { text: '知识图谱 · 分层（点击分类球展开）', left: 'center', top: 8,
+                textStyle: { fontSize: 18, fontFamily: 'ZCOOL KuaiLe', color: '#4A3728' } },
+            tooltip: tooltip,
+            series: [{
+                type: 'graph', layout: 'none', roam: true, draggable: true,
+                zoom: zoom, center: center,
+                symbol: 'circle',
+                label: { show: true, position: 'right', fontSize: 11, color: '#4A3728' },
+                // 参考力导向：鼠标停留只高亮当前节点，其它节点保持可见（不 fade 不变白不消失）
+                emphasis: { focus: 'none', lineStyle: { width: 3 }, itemStyle: { shadowBlur: 16 } },
+                blur: { itemStyle: { opacity: 1 }, lineStyle: { opacity: 0.5 }, label: { opacity: 1 } },
+                data: nodes, links: edges
+            }]
+        });
+    }
+
+    chart.off('click');
+    chart.on('click', function(params) {
+        // graphGL(3D) 的 params.dataType 与 2D 可能不一致（甚至 undefined），
+        // 改为「有 data 且非边」即视为节点，避免 3D 下点击被误拦导致无法展开。
+        const d = params.data;
+        if (!d || params.dataType === 'edge') return;
+        const id = d.id, level = d.level;
+        console.log('[graph click]', { dataType: params.dataType, dataIndex: params.dataIndex, name: d.name, id: id, level: level, category: d.category, isAggregate: d.isAggregate });
+        // 分类球（level1）判定：level 或 id 命中「__cat__N」即视为分类球，不依赖 isAggregate/category 是否被 graphGL 保留
+        const isCatBall = (level === 1) || (typeof id === 'string' && /^__cat__\d+$/.test(id));
+        if (isCatBall) {
+            const cat = d.category || d.name;
+            console.log('[graph click] 分类球', cat, !expandedCats.has(cat) ? '展开' : '收起');
+            setCatExpanded(cat, !expandedCats.has(cat));
+        }
+    });
+    syncCatPanel();
+
+    // 管理列表始终接收叶子列表（而非聚合节点），保证完整
+    renderKpList((graphData.nodes || []).filter(n => activeCats.has(n.category || 'other')));
+}
+
+function renderFilteredGraph() {
+    if (!graphData || !chart) return;
+
+    // 聚合 + 懒加载：分层/3D 只在勾选 / 点击后才加载对应分组的细知识点
+    if (currentGraphView === 'layered' || currentGraphView === '3d') {
+        renderAggregate();
+        return;
+    }
+
+    chart.clear();
+    lastAggMode = null;
+    syncCatPanel();   // 力导向视图：隐藏右侧展开面板
+
+    const visibleNodes = graphData.nodes.filter(n => activeCats.has(n.category || 'other'));
+    const visibleIds = new Set(visibleNodes.map(n => n.id));
+
+    const nodeSize = Math.max(32, Math.min(56, 700 / Math.sqrt(visibleNodes.length || 1)));
+    const layered = (currentGraphView === 'layered')
+        ? computeLayeredPositions(visibleNodes, graphData.edges)
+        : null;
+
+    const nodes = visibleNodes.map(node => {
+        const diff = node.difficulty || 2;
+        const cat = node.category || 'other';
+        const fill = getNodeColor(node.name || node.id, diff);
+        const border = getNodeBorder(cat);
+        const obj = {
+            ...node,
+            itemStyle: {
+                color: fill,
+                borderColor: border,
+                borderWidth: 2,
+                shadowBlur: 6,
+                shadowColor: 'rgba(0,0,0,0.06)'
+            },
+            symbolSize: nodeSize
+        };
+        if (layered && layered.pos[node.id]) {
+            obj.x = layered.pos[node.id].x;
+            obj.y = layered.pos[node.id].y;
+            obj.z = layered.pos[node.id].z;
+        }
+        return obj;
+    });
+
+    const edgeColors = {PREREQUISITE: '#FF9A3C', RELATED_TO: '#69B7E0', CONTAINS: '#8FC93A', APPLIED_IN: '#C8A2E0'};
+    const edgeNames = {PREREQUISITE: '前置知识', RELATED_TO: '相关概念', CONTAINS: '知识包含', APPLIED_IN: '实际应用'};
+    const edges = (graphData.edges || [])
+        .filter(e => visibleIds.has(e.source) && visibleIds.has(e.target))
+        .map(e => ({
+            ...e,
+            label: { show: true, formatter: edgeNames[e.type] || e.type || '', fontSize: 9, color: '#B0A090' },
+            lineStyle: { color: edgeColors[e.type] || '#C0B0B8', width: e.type === 'PREREQUISITE' ? 2.5 : 1.8, curveness: 0.2 }
+        }));
+
+    const nodeCount = nodes.length;
+    const repulsion = nodeCount > 500 ? 800 : nodeCount > 200 ? 600 : 450;
+    const gravity = nodeCount > 500 ? 0.08 : nodeCount > 200 ? 0.10 : 0.12;
+    const edgeLen = nodeCount > 500 ? [100, 250] : [130, 300];
+
+    const graphTitle = { text: '知识图谱' + (currentGraphView === '3d' ? ' · 3D' : '') + (activeCats.size < Object.keys(catColorMap).length ? ' (已筛选)' : ''), left: 'center', top: 8,
+        textStyle: { fontSize: 18, fontFamily: 'ZCOOL KuaiLe', color: '#4A3728' } };
+    const tooltip = {
+        backgroundColor: '#fff', borderColor: '#D4C5B9', borderWidth: 2, borderRadius: 10, padding: [8, 12],
+        trigger: 'item', extraCssText: 'max-width:280px;white-space:normal;word-break:break-word;',
+        formatter: p => p.dataType==='edge'?`<b>${p.data.source}</b>→<b>${p.data.target}</b><br/>${p.data.type||''}`:
+            `<b style="font-size:13px;">${p.data.name}</b><br/><span style="color:#888;font-size:11px;">📂 ${p.data.category||''} | 难度${p.data.difficulty}</span><br/><span style="font-size:11px;line-height:1.5;">${(p.data.content||'').slice(0,60)}${(p.data.content||'').length>60?'…':''}</span>`
+    };
+
+    if (currentGraphView === '3d') {
+        try {
+            chart.setOption({
+                title: graphTitle,
+                tooltip: tooltip,
+                series: [{
+                    type: 'graphGL', layout: 'force', roam: true,
+                    viewControl: { autoRotate: true, autoRotateSpeed: 10, projection: 'perspective', distance: 400, minDistance: 80, maxDistance: 1200, alpha: 30, beta: 40 },
+                    force: { repulsion: 250, gravity: 0.05, edgeLength: 100 },
+                    symbolSize: nodeSize,
+                    itemStyle: { opacity: 0.95 },
+                    lineStyle: { opacity: 0.5 },
+                    label: { show: true, fontSize: nodeCount > 500 ? 8 : 10, color: '#4A3728' },
+                    emphasis: { focus: 'adjacency', lineStyle: { width: 3 } },
+                    data: nodes, links: edges
+                }]
+            });
+        } catch (e) {
+            showOpMsg('3D 组件加载失败（网络可能受限），已切回力导向视图', true);
+            currentGraphView = 'force';
+            ['layered','force','3d'].forEach(v => {
+                const id = 'view' + (v === '3d' ? '3d' : v.charAt(0).toUpperCase() + v.slice(1));
+                const b = document.getElementById(id);
+                if (b) b.classList.toggle('active', v === 'force');
+            });
+            renderFilteredGraph();
+            return;
+        }
+        renderKpList(visibleNodes);
+        return;
+    }
+
+    const isLayered = currentGraphView === 'layered';
+    chart.setOption({
+        title: graphTitle,
+        tooltip: tooltip,
+        series: [{
+            type: 'graph', layout: isLayered ? 'none' : 'force', roam: true, draggable: true, scaleLimit: { min: 0.1, max: 20 }, symbol: 'roundRect',
+            label: { show: true, fontSize: nodeCount > 500 ? 9 : 11, color: '#4A3728' },
+            emphasis: { focus: 'adjacency', lineStyle: { width: 3 }, itemStyle: { shadowBlur: 16 } },
+            ...(isLayered ? {} : { force: { repulsion: repulsion, gravity: gravity, edgeLength: edgeLen, layoutAnimation: true } }),
+            data: nodes, links: edges
+        }]
+    });
+
+    renderKpList(visibleNodes);
+}
+
+function initGraph() {
+    if (!currentCourse) { updateCourseGate(); return; }
+    updateCourseGate();
+    fetch('/graph/?course_id=' + currentCourse + '&t=' + Date.now())
+    .then(res => res.json())
+    .then(data => {
+        graphData = data;
+        hierarchy = data.hierarchy || null;
+        expandedCats.clear();
+        chart = echarts.init(document.getElementById('graph-box'));
+
+        // Build category color map and filter
+        catColorMap = {};
+        const cats = [...new Set(data.nodes.map(n => n.category || 'other'))].sort();
+        cats.forEach(cat => getCatColor(cat));
+
+        buildCatFilter();
+        renderFilteredGraph();
+
+        window.addEventListener('resize', () => chart.resize());
+        document.getElementById('add_id').value = getNextId(data.nodes);
+        document.getElementById('loadingOverlay').style.display = 'none';
+    })
+    .catch(err => {
+        showOpMsg('加载失败: ' + err.message, true);
+        document.getElementById('loadingOverlay').style.display = 'none';
+    });
+}
+
+// 渲染列表（简约高级表格）
+function renderKpList(nodes) {
+    const listEl = document.getElementById('kpList');
+    if (!nodes || nodes.length === 0) {
+        listEl.innerHTML = '<div style="text-align:center;padding:1.5rem;color:var(--text-muted);">还没有知识点~</div>';
+        return;
+    }
+    const diffName = { 1: '简单', 2: '中等', 3: '困难' };
+    let html = '<table class="kgm-kp-table"><thead><tr>' +
+        '<th>编号</th><th>名称</th><th>分类</th><th>难度</th><th style="width:90px;">操作</th>' +
+        '</tr></thead><tbody>';
+    nodes.forEach(n => {
+        const safeId = (n.id || '').replace(/'/g, "\\'");
+        const safeName = (n.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const safeCat = (n.category || '未分类').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const diff = n.difficulty || 2;
+        html += `<tr id="row-${safeId}">
+            <td class="kp-id">#${n.id}</td>
+            <td class="kp-name" title="${safeName}">${n.name}</td>
+            <td class="kp-cat">${safeCat}</td>
+            <td><span class="diff-pill diff-${diff}">${diffName[diff] || diff}</span></td>
+            <td class="kp-actions">
+                <button class="kgm-row-btn" onclick="editKpById('${safeId}')" title="编辑">✏️</button>
+                <button class="kgm-row-btn" onclick="startDelete('${safeId}', '${safeName}')" title="删除">🗑️</button>
+                <span class="confirm-row">
+                    <button class="btn-inline btn-inline-yes" onclick="doDelete('${safeId}')">确定</button>
+                    <button class="btn-inline btn-inline-no" onclick="cancelDelete('${safeId}')">取消</button>
+                </span>
+            </td>
+        </tr>`;
+    });
+    html += '</tbody></table>';
+    listEl.innerHTML = html;
+}
+
+// 删除列表搜索过滤（按名称 / ID / 分类）
+function filterDelKps() {
+    const q = (document.getElementById('delSearchInput').value || '').toLowerCase().trim();
+    const rows = document.querySelectorAll('#kpList tbody tr');
+    rows.forEach(tr => {
+        if (!q) { tr.style.display = ''; return; }
+        const name = (tr.querySelector('.kp-name') ? tr.querySelector('.kp-name').textContent : '').toLowerCase();
+        const id = (tr.querySelector('.kp-id') ? tr.querySelector('.kp-id').textContent : '').toLowerCase();
+        const cat = (tr.querySelector('.kp-cat') ? tr.querySelector('.kp-cat').textContent : '').toLowerCase();
+        tr.style.display = (name.indexOf(q) !== -1 || id.indexOf(q) !== -1 || cat.indexOf(q) !== -1) ? '' : 'none';
+    });
+}
+
+// 进入确认状态
+function startDelete(id, name) {
+    // 取消其他所有确认状态
+    document.querySelectorAll('#kpList tr.confirming').forEach(el => el.classList.remove('confirming'));
+    // 激活当前行
+    const row = document.getElementById('row-' + id);
+    if (row) row.classList.add('confirming');
+}
+
+// 取消确认
+function cancelDelete(id) {
+    const row = document.getElementById('row-' + id);
+    if (row) row.classList.remove('confirming');
+}
+
+// 执行删除
+function doDelete(id) {
+    const csrf = getCookie('csrftoken');
+    if (!csrf) { showOpMsg('CSRF Token 缺失，请刷新页面后重试', true); return; }
+
+    const data = new FormData(); data.append('kp_id', id);
+    fetch('/kp/del/', { method: 'POST', headers: { 'X-CSRFToken': csrf }, body: data })
+    .then(async res => {
+        const text = await res.text();
+        try { return JSON.parse(text); }
+        catch { return { msg: '服务器错误(' + res.status + '): ' + text.slice(0, 100) }; }
+    })
+    .then(r => {
+        const isErr = !r.msg || r.msg.includes('失败') || r.msg.includes('错误');
+        showOpMsg(r.msg || '未知错误', isErr);
+        if (!isErr) setTimeout(() => { window.location = window.location.href.split('?')[0] + '?t=' + Date.now(); }, 600);
+    })
+    .catch(err => showOpMsg('网络错误: ' + err.message, true));
+}
+
+function submitKp() {
+    const csrf = getCookie('csrftoken');
+    if (!csrf) { showOpMsg('CSRF Token 缺失，请刷新页面后重试', true); return; }
+
+    const data = new FormData();
+    data.append('kp_id', document.getElementById('add_id').value.trim());
+    data.append('kp_name', document.getElementById('add_name').value.trim());
+    data.append('category', document.getElementById('add_cat').value.trim());
+    data.append('difficulty', document.getElementById('add_diff').value);
+    data.append('content', document.getElementById('add_cont').value.trim());
+    data.append('course_id', currentCourse);
+
+    const url = isEditing ? '/kp/edit/' : '/kp/add/';
+    if (isEditing) {
+        data.append('old_kp_id', document.getElementById('old_kp_id').value);
+    }
+
+    fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf }, body: data })
+    .then(async res => {
+        const text = await res.text();
+        try { return JSON.parse(text); }
+        catch { return { msg: '服务器错误(' + res.status + ')', error: true }; }
+    })
+    .then(r => {
+        const isErr = !r.msg || r.msg.includes('失败') || r.msg.includes('错误');
+        showOpMsg(r.msg || '未知错误', isErr);
+        if (!isErr) {
+            cancelEdit();
+            setTimeout(() => { window.location = window.location.href.split('?')[0] + '?t=' + Date.now(); }, 600);
+        }
+    })
+    .catch(err => showOpMsg('网络错误: ' + err.message, true));
+}
+
+// 编辑知识点（通过ID从图谱数据查找）
+function editKpById(id) {
+    if (!graphData) return;
+    const node = graphData.nodes.find(n => n.id === id);
+    if (!node) { showOpMsg('找不到该知识点', true); return; }
+    editKp(id, node.name, node.category, node.difficulty, node.content);
+}
+
+// 编辑知识点
+function editKp(id, name, category, difficulty, content) {
+    isEditing = true;
+    expandAddForm();
+    document.getElementById('old_kp_id').value = id;
+    document.getElementById('add_id').value = id;
+    document.getElementById('add_id').style.background = '#FFF0E5';
+    document.getElementById('idHint').textContent = '(编辑中)';
+    document.getElementById('add_name').value = name;
+    document.getElementById('add_cat').value = category;
+    document.getElementById('add_diff').value = difficulty;
+    document.getElementById('add_cont').value = content;
+    document.getElementById('btnKpSubmit').textContent = '💾 保存修改';
+    document.getElementById('btnKpSubmit').className = 'btn btn-doodle btn-orange w-100';
+    document.getElementById('addModeLabel').textContent = '编辑';
+    document.getElementById('editCancelRow').style.display = 'block';
+    document.getElementById('add_name').scrollIntoView({ behavior: 'smooth' });
+}
+
+function cancelEdit() {
+    isEditing = false;
+    document.getElementById('old_kp_id').value = '';
+    document.getElementById('add_id').style.background = '#F5FDF9';
+    document.getElementById('idHint').textContent = '(自动)';
+    document.getElementById('add_id').readOnly = true;
+    document.getElementById('add_name').value = '';
+    document.getElementById('add_cat').value = '';
+    document.getElementById('add_diff').value = '1';
+    document.getElementById('add_cont').value = '';
+    document.getElementById('btnKpSubmit').textContent = '✨ 新增';
+    document.getElementById('btnKpSubmit').className = 'btn btn-doodle btn-teal w-100';
+    document.getElementById('addModeLabel').textContent = '新增';
+    document.getElementById('editCancelRow').style.display = 'none';
+    // 重新生成编号
+    if (graphData) document.getElementById('add_id').value = getNextId(graphData.nodes);
+}
+
+// 展开/收起「新增知识点」表单
+function toggleAddForm() {
+    const body = document.getElementById('addFormBody');
+    const icon = document.getElementById('addToggleIcon');
+    const expanded = body.style.display !== 'none';
+    body.style.display = expanded ? 'none' : 'block';
+    icon.textContent = expanded ? '▸' : '▾';
+}
+
+// 展开表单（点击列表「编辑」时自动展开）
+function expandAddForm() {
+    const body = document.getElementById('addFormBody');
+    const icon = document.getElementById('addToggleIcon');
+    body.style.display = 'block';
+    icon.textContent = '▾';
+}
+
+// ===== 文档上传解析 + AI 抽取 =====
+let parsedKnowledgePoints = [];
+let extractedData = null;
+
+function uploadDoc() {
+    const fileInput = document.getElementById('docFile');
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const statusEl = document.getElementById('uploadStatus');
+    statusEl.style.display = 'inline';
+    document.getElementById('extractPreview').style.display = 'none';
+    extractedData = null;
+    statusEl.style.display = 'block';
+    statusEl.innerHTML = '<span style="font-family:ZCOOL KuaiLe,cursive;color:var(--accent-cyan);">⏳ 正在解析...</span>';
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    fetch('/upload/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        statusEl.style.display = 'none';
+        if (data.error) {
+            showOpMsg(data.error, true);
+            return;
+        }
+
+        // 显示解析结果 + AI 抽取区
+        document.getElementById('parsedText').value = data.text;
+        document.getElementById('charInfo').textContent = `（${data.char_count} 字符）`;
+        document.getElementById('btnClearDoc').style.display = 'inline';
+        document.getElementById('parseResult').style.display = 'block';
+        document.getElementById('extractPreview').style.display = 'none';
+        extractedData = null;
+        document.getElementById('btnExtract').disabled = false;
+
+        showOpMsg(data.msg, false);
+    })
+    .catch(err => {
+        statusEl.style.display = 'none';
+        showOpMsg('上传失败: ' + err.message, true);
+    });
+
+    fileInput.value = '';
+}
+
+// 上传文件到班级空间
+function uploadToClass(file, classId) {
+    const formData = new FormData();
+    formData.append('file', file);
+    fetch('/class/' + classId + '/upload/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: formData
+    })
+    .then(res => res.json())
+    .then(r => {
+        showOpMsg(r.msg || '完成', !r.msg || r.msg.includes('失败'));
+    })
+    .catch(err => showOpMsg('上传失败: ' + err.message, true));
+    document.getElementById('docFile').value = '';
+}
+
+// 清空解析
+function clearDocument() {
+    document.getElementById('parsedText').value = '';
+    document.getElementById('charInfo').textContent = '';
+    document.getElementById('btnClearDoc').style.display = 'none';
+    document.getElementById('parseResult').style.display = 'none';
+    document.getElementById('extractPreview').style.display = 'none';
+    extractedData = null;
+}
+
+// AI 抽取知识图谱
+function aiExtract() {
+    const text = document.getElementById('parsedText').value.trim();
+    if (text.length < 50) { showOpMsg('文本太少，至少需要50字~', true); return; }
+
+    document.getElementById('btnExtract').disabled = true;
+    document.getElementById('extractStatus').style.display = 'inline';
+    document.getElementById('extractPreview').style.display = 'none';
+
+    const extractCourse = document.getElementById('extractCourseSelect').value || currentCourse;
+    if (!extractCourse) { showOpMsg('请先选择或创建一门课程', true); return; }
+
+    fetch('/extract/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ text: text, course_id: extractCourse })
+    })
+    .then(res => res.json())
+    .then(r => {
+        document.getElementById('btnExtract').disabled = false;
+        document.getElementById('extractStatus').style.display = 'none';
+        if (r.error) { showOpMsg(r.error, true); return; }
+
+        extractedData = r;
+        extractedData.course_id = extractCourse;
+        document.getElementById('extractPreview').style.display = 'block';
+        renderExtractPreview();
+    })
+    .catch(err => {
+        document.getElementById('btnExtract').disabled = false;
+        document.getElementById('extractStatus').style.display = 'none';
+        showOpMsg('抽取失败: ' + err.message, true);
+    });
+}
+
+// 渲染可编辑的抽取预览：每个知识点可修改 / 删除，底部可新增
+const KP_INPUT_STYLE = 'border:1px solid var(--border);border-radius:6px;background:var(--bg-input);color:var(--text-primary);font-size:0.8rem;padding:3px 6px;';
+function renderExtractPreview() {
+    if (!extractedData) return;
+    const list = extractedData.knowledge_points || [];
+    document.getElementById('previewCount').textContent = list.length;
+    if (!list.length) {
+        document.getElementById('previewList').innerHTML =
+            '<div style="color:var(--text-muted);font-size:0.85rem;padding:0.5rem;">暂无知识点，点下方「➕ 新增知识点」手动添加~</div>';
+        return;
+    }
+    let html = list.map((kp, i) => `
+        <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.5rem 0.6rem;margin-bottom:0.45rem;background:var(--bg-card);">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:4px;">
+                <span style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">${i + 1}.</span>
+                <input value="${escHtml(kp.kp_id || '')}" placeholder="编号" style="width:90px;${KP_INPUT_STYLE}" oninput="updateKpField(${i},'kp_id',this.value)">
+                <input value="${escHtml(kp.name || '')}" placeholder="名称" style="flex:1;min-width:140px;${KP_INPUT_STYLE}" oninput="updateKpField(${i},'name',this.value)">
+                <input value="${escHtml(kp.category || '')}" placeholder="分类" style="width:100px;${KP_INPUT_STYLE}" oninput="updateKpField(${i},'category',this.value)">
+                <input value="${escHtml(kp.difficulty == null ? '' : kp.difficulty)}" placeholder="难度1-3" style="width:64px;${KP_INPUT_STYLE}" oninput="updateKpField(${i},'difficulty',this.value)">
+                <button class="btn-inline btn-inline-no" style="font-size:0.75rem;" onclick="deleteExtractedKp(${i})">🗑 删除</button>
+            </div>
+            <textarea rows="2" placeholder="知识点详情" style="width:100%;${KP_INPUT_STYLE}" oninput="updateKpField(${i},'content',this.value)">${escHtml(kp.content || '')}</textarea>
+        </div>
+    `).join('');
+    if (extractedData.relations && extractedData.relations.length) {
+        html += `<div style="font-size:0.78rem;color:var(--accent-cyan);margin-top:0.3rem;">🔗 关系（${extractedData.relations.length}条）：${extractedData.relations.map(rel => escHtml(rel.from) + '→' + escHtml(rel.to)).join('、')}</div>`;
+    }
+    document.getElementById('previewList').innerHTML = html;
+}
+
+function updateKpField(i, field, value) {
+    if (!extractedData || !extractedData.knowledge_points[i]) return;
+    extractedData.knowledge_points[i][field] = value;
+}
+
+function deleteExtractedKp(i) {
+    if (!extractedData) return;
+    extractedData.knowledge_points.splice(i, 1);
+    renderExtractPreview();
+}
+
+function addExtractedKp() {
+    if (!extractedData) return;
+    extractedData.knowledge_points = extractedData.knowledge_points || [];
+    extractedData.knowledge_points.push({ kp_id: '', name: '', category: '', difficulty: 1, content: '' });
+    renderExtractPreview();
+}
+
+// 确认写入 Neo4j（发送编辑后的知识点与关系）
+function writeToGraph() {
+    if (!extractedData) return;
+    const kps = (extractedData.knowledge_points || []).filter(kp => kp && (kp.name || '').trim());
+    if (!kps.length) { showOpMsg('请至少保留一个有名称的知识点', true); return; }
+    kps.forEach((kp, idx) => { if (!kp.kp_id || !kp.kp_id.trim()) kp.kp_id = 'kp' + (idx + 1); });
+
+    document.getElementById('writeStatus').style.display = 'inline';
+    fetch('/extract/confirm/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({
+            course_id: extractedData.course_id || currentCourse,
+            knowledge_points: JSON.stringify(kps),
+            relations: JSON.stringify(extractedData.relations || []),
+        })
+    })
+    .then(res => res.json())
+    .then(r => {
+        document.getElementById('writeStatus').style.display = 'none';
+        if (r.error) { showOpMsg(r.error, true); return; }
+        showOpMsg(r.msg, false);
+        setTimeout(() => { window.location = window.location.href.split('?')[0] + '?t=' + Date.now(); }, 800);
+    })
+    .catch(err => {
+        document.getElementById('writeStatus').style.display = 'none';
+        showOpMsg('写入失败: ' + err.message, true);
+    });
+}
+
+// ===== 课程管理 =====
+let lastCourses = [];
+
+function loadCoursesList() {
+    fetch('/course/my/')
+    .then(res => res.json())
+    .then(data => {
+        lastCourses = data.courses || [];
+        const el = document.getElementById('teacherCourseList');
+        const countEl = document.getElementById('courseCount');
+        if (countEl) countEl.textContent = lastCourses.length ? '共 ' + lastCourses.length + ' 门课程' : '';
+        if (lastCourses.length === 0) {
+            el.innerHTML = '<div style="color:var(--text-muted);padding:1.5rem;text-align:center;">还没有创建课程，点击上方「创建课程」开始吧~</div>';
+        } else {
+            el.innerHTML = lastCourses.map(c =>
+                `<div class="course-card" id="courseCard-${c.id}">
+                    <div class="course-card-top">
+                        <div class="course-card-icon">📚</div>
+                        <div class="course-card-name">${escHtml(c.name)}</div>
+                    </div>
+                    <div class="course-card-desc">${escHtml(c.description || '暂无简介，快来补充课程介绍吧~')}</div>
+                    <div class="course-card-actions">
+                        <button class="course-card-btn" title="编辑" onclick="editCourse(${c.id})">✎ 编辑</button>
+                        <button class="course-card-btn danger" title="删除" onclick="deleteCourse(${c.id})">✕ 删除</button>
+                    </div>
+                </div>`
+            ).join('');
+        }
+        // 更新所有课程下拉
+        [document.getElementById('extractCourseSelect'), document.getElementById('masteryCourseSelect')].forEach(sel => {
+            if (!sel) return;
+            const val = sel.value;
+            sel.innerHTML = '<option value="">-- 选择课程 --</option>';
+            lastCourses.forEach(c => {
+                sel.innerHTML += `<option value="${c.neo4j_id}">${escHtml(c.name)}</option>`;
+            });
+            sel.value = val;
+        });
+    });
+}
+
+function editCourse(id) {
+    const c = lastCourses.find(x => x.id === id);
+    if (!c) return;
+    const el = document.getElementById('courseCard-' + id);
+    if (!el) return;
+    el.classList.add('editing');
+    el.innerHTML =
+        `<input class="course-edit-input" id="ceName-${id}" value="${escHtml(c.name)}" placeholder="课程名称">
+         <input class="course-edit-input" id="ceDesc-${id}" value="${escHtml(c.description || '')}" placeholder="课程简介（可选）">
+         <div class="course-edit-actions">
+             <button class="btn-inline btn-inline-yes" onclick="saveCourse(${id})">保存</button>
+             <button class="btn-inline btn-inline-no" onclick="loadCoursesList()">取消</button>
+         </div>`;
+    const nameInput = document.getElementById('ceName-' + id);
+    if (nameInput) nameInput.focus();
+}
+
+function saveCourse(id) {
+    const name = document.getElementById('ceName-' + id).value.trim();
+    const desc = document.getElementById('ceDesc-' + id).value.trim();
+    if (!name) { showOpMsg('请输入课程名称', true); return; }
+    fetch('/course/edit/' + id + '/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ name, description: desc })
+    })
+    .then(res => res.json())
+    .then(r => { showOpMsg(r.msg, !!r.error); loadCoursesList(); if (typeof loadCourses === 'function') loadCourses(); })
+    .catch(err => showOpMsg('保存失败: ' + err.message, true));
+}
+
+function deleteCourse(id) {
+    const c = lastCourses.find(x => x.id === id);
+    const name = c ? c.name : '';
+    const el = document.getElementById('teacherCourseList');
+    el.innerHTML =
+        `<div style="background:#FFF0E8;border:2px solid var(--accent-orange);border-radius:var(--radius-sm);padding:1rem;text-align:center;width:100%;">
+            <p style="font-family:inherit;font-size:1.1rem;margin-bottom:0.6rem;">⚠️ 确定删除课程「${escHtml(name)}」吗？</p>
+            <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.8rem;">仅删除课程框架，知识点会保留</p>
+            <button class="btn btn-doodle btn-red btn-sm" onclick="confirmDeleteCourse(${id})">确认删除</button>
+            <button class="btn btn-doodle btn-teal btn-sm" style="margin-left:0.5rem;" onclick="loadCoursesList()">取消</button>
+        </div>`;
+}
+function confirmDeleteCourse(id) {
+    fetch('/course/delete/' + id + '/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') }
+    })
+    .then(res => res.json())
+    .then(r => { showOpMsg(r.msg, !!r.error); loadCoursesList(); loadCourses(); })
+    .catch(err => showOpMsg('删除失败: ' + err.message, true));
+}
+
+// 学情统计
+function loadMasteryStats() {
+    const courseId = document.getElementById('masteryCourseSelect').value;
+    if (!courseId) {
+        document.getElementById('masteryStatsTable').innerHTML =
+            '<div style="text-align:center;padding:2rem;"><span style="font-size:2rem;">📊</span><p>选择课程查看学生的知识点掌握情况</p></div>';
+        return;
+    }
+    const classId = document.getElementById('masteryClassSelect').value;
+    let url = '/mastery/stats/?course_id=' + courseId;
+    if (classId) url += '&classroom_id=' + classId;
+
+    fetch(url)
+    .then(res => res.json())
+    .then(data => {
+        if (!data.stats || data.stats.length === 0) {
+            document.getElementById('masteryStatsTable').innerHTML =
+                '<div style="text-align:center;color:var(--text-muted);padding:1.5rem;">暂无掌握数据~</div>';
+            document.getElementById('btnAiPlan').style.display = 'none';
+            document.getElementById('btnTeacherVideo').style.display = 'none';
+            document.getElementById('btnTeacherVideoList').style.display = 'none';
+            document.getElementById('btnCompareClass').style.display = 'none';
+            document.getElementById('classCompareArea').style.display = 'none';
+            return;
+        }
+        // 排序：最低掌握率在前
+        data.stats.sort((a,b) => a.rate - b.rate);
+        cachedMasteryStats = data.stats;
+
+        // 对比按钮：仅当选中了具体班级时显示；切换班级/课程时重置对比区
+        document.getElementById('btnCompareClass').style.display = classId ? 'inline' : 'none';
+        document.getElementById('classCompareArea').style.display = 'none';
+
+        // 分组统计
+        let weak = [], mid = [], strong = [];
+        data.stats.forEach(s => {
+            if (s.rate < 30) weak.push(s);
+            else if (s.rate < 70) mid.push(s);
+            else strong.push(s);
+        });
+        const avgRate = Math.round(data.stats.reduce((sum,s) => sum+s.rate, 0) / data.stats.length);
+        const total = data.stats.length;
+
+        // 10% 桶分布 (用于柱状图)
+        const buckets = Array(10).fill(0);
+        data.stats.forEach(s => {
+            const b = Math.min(9, Math.floor(s.rate / 10));
+            buckets[b]++;
+        });
+        const maxBucket = Math.max(...buckets, 1);
+
+        let html = '';
+
+        // -------- 第一行：摘要 + 三列卡片 --------
+        html += `<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;">`;
+        html += `<div style="font-size:0.82rem;color:var(--text-muted);">
+            👥 ${data.total_students}人 · 均 <b style="color:var(--pencil);font-size:1.1rem;">${avgRate}%</b>
+        </div>`;
+        html += `<div style="display:flex;gap:8px;flex:1;min-width:280px;">`;
+        const cards = [
+            {n: weak.length, clr: '#ef4444', bg: '#FEF2F2', bd: '#FECACA', lb: '薄弱', pct: Math.round(weak.length/total*100)},
+            {n: mid.length, clr: '#f59e0b', bg: '#FFFBEB', bd: '#FDE68A', lb: '中等', pct: Math.round(mid.length/total*100)},
+            {n: strong.length, clr: '#22c55e', bg: '#ECFDF5', bd: '#A7F3D0', lb: '已掌握', pct: Math.round(strong.length/total*100)},
+        ];
+        cards.forEach(c => {
+            html += `<div style="flex:1;text-align:center;padding:0.4rem 0.3rem;border-radius:10px;background:${c.bg};border:1px solid ${c.bd};min-width:70px;">
+                <div style="font-size:1.3rem;font-weight:700;color:${c.clr};line-height:1.1;">${c.n}<span style="font-size:0.65rem;"> (${c.pct}%)</span></div>
+                <div style="font-size:0.7rem;color:${c.clr};">${c.lb}</div>
+            </div>`;
+        });
+        html += `</div></div>`;
+
+        // -------- 第二行：圆环图 + 柱状图 --------
+        html += `<div style="display:flex;gap:14px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">`;
+
+        // SVG 圆环图
+        const donutR = 42, donutW = 14, donutCx = 52, donutCy = 52;
+        const totalN = total || 1;
+        const wAngle = weak.length / totalN * 360;
+        const mAngle = mid.length / totalN * 360;
+        const sAngle = strong.length / totalN * 360;
+        let dashOffset = 0;
+        function donutSlice(angle, color) {
+            if (angle < 0.5) return '';
+            const circ = 2 * Math.PI * (donutR - donutW/2);
+            const dashLen = (angle / 360) * circ;
+            const s = `<circle cx="${donutCx}" cy="${donutCy}" r="${donutR - donutW/2}" fill="none"
+                stroke="${color}" stroke-width="${donutW}" stroke-linecap="butt"
+                stroke-dasharray="${dashLen} ${circ - dashLen}"
+                stroke-dashoffset="${-dashOffset}"
+                transform="rotate(-90 ${donutCx} ${donutCy})" />`;
+            dashOffset += dashLen;
+            return s;
+        }
+        html += `<svg width="104" height="104" style="flex-shrink:0;">
+            <circle cx="${donutCx}" cy="${donutCy}" r="${donutR - donutW/2}" fill="none" stroke="#eee" stroke-width="${donutW}" />
+            ${donutSlice(sAngle, '#22c55e')}
+            ${donutSlice(mAngle, '#f59e0b')}
+            ${donutSlice(wAngle, '#ef4444')}
+            <text x="${donutCx}" y="${donutCy-4}" text-anchor="middle" font-size="15" font-weight="700" fill="#4a3728">${avgRate}%</text>
+            <text x="${donutCx}" y="${donutCy+11}" text-anchor="middle" font-size="9" fill="var(--text-muted)">平均</text>
+        </svg>`;
+
+        // 柱状图
+        html += `<div style="flex:1;min-width:220px;">`;
+        html += `<div style="font-size:0.7rem;color:var(--text-muted);margin-bottom:2px;text-align:center;">📊 掌握率分布</div>`;
+        html += `<div style="display:flex;align-items:flex-end;gap:2px;height:80px;padding:0 2px;">`;
+        const bucketLabels = ['0','','20','','40','','60','','80',''];
+        for (let i = 0; i < 10; i++) {
+            const h = Math.max(3, (buckets[i] / maxBucket) * 72);
+            const clr = i < 3 ? '#ef4444' : i < 7 ? '#f59e0b' : '#22c55e';
+            html += `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;">
+                <div style="font-size:0.6rem;font-weight:600;color:var(--text-muted);line-height:1;">${buckets[i] || ''}</div>
+                <div style="width:100%;height:${h}px;background:${clr};border-radius:3px 3px 0 0;min-width:8px;"
+                    title="${i*10}-${i*10+9}%: ${buckets[i]}个知识点"></div>
+                <div style="font-size:0.55rem;color:var(--text-muted);margin-top:2px;">${bucketLabels[i]}</div>
+            </div>`;
+        }
+        html += `</div></div></div>`;
+
+        // -------- 第三行：紧凑热力图（所有知识点小色块） --------
+        const cols = Math.min(30, Math.floor(total / 15) + 5); // 自适应列数
+        html += `<div style="font-weight:700;font-size:0.8rem;margin-bottom:4px;color:var(--pencil);">
+            🎯 全部知识点一览 <span style="font-size:0.68rem;color:var(--text-muted);">(共${total}个，左=薄弱 → 右=已掌握，悬停看名称)</span>
+        </div>`;
+        html += `<div id="masteryHeatmap" style="display:flex;flex-wrap:wrap;gap:2px;margin-bottom:8px;line-height:1;">`;
+        data.stats.forEach(s => {
+            const clr = s.rate < 30 ? '#ef4444' : s.rate < 50 ? '#f59e0b' : s.rate < 70 ? '#fbbf24' : s.rate < 85 ? '#4ade80' : '#16a34a';
+            html += `<span title="${s.name} — ${s.rate}%" style="display:inline-block;width:14px;height:14px;border-radius:2px;background:${clr};cursor:pointer;flex-shrink:0;"
+                onclick="showKpDetail('${s.name.replace(/'/g, "\\'")}', ${s.rate})"></span>`;
+        });
+        html += `</div>`;
+
+        // 图例
+        html += `<div style="display:flex;gap:10px;font-size:0.65rem;color:var(--text-muted);margin-bottom:8px;flex-wrap:wrap;align-items:center;">
+            <span>■<span style="color:#ef4444;"> &lt;30%</span></span>
+            <span>■<span style="color:#f59e0b;"> 30-50%</span></span>
+            <span>■<span style="color:#fbbf24;"> 50-70%</span></span>
+            <span>■<span style="color:#4ade80;"> 70-85%</span></span>
+            <span>■<span style="color:#16a34a;"> &gt;85%</span></span>
+        </div>`;
+
+        // 展开按钮
+        html += `<div style="text-align:center;">
+            <button class="btn-inline btn-inline-yes" style="font-size:0.78rem;" id="btnToggleAllKPs"
+                onclick="toggleAllKPs()">📋 展开查看详情 ▸</button>
+            <div id="masteryAllArea" style="display:none;"></div>
+        </div>`;
+
+        document.getElementById('masteryStatsTable').innerHTML = html;
+        document.getElementById('btnAiPlan').style.display = 'inline';
+        document.getElementById('btnTeacherVideo').style.display = 'inline';
+        document.getElementById('btnTeacherVideoList').style.display = 'inline';
+    });
+}
+
+// 对比：当前班级 vs 全部学生
+function toggleClassCompare() {
+    const area = document.getElementById('classCompareArea');
+    const courseId = document.getElementById('masteryCourseSelect').value;
+    const classSel = document.getElementById('masteryClassSelect');
+    const classId = classSel.value;
+    const className = classSel.selectedOptions[0] ? classSel.selectedOptions[0].textContent : '本班';
+    if (!courseId || !classId) return;
+
+    // 已展开则收起
+    if (area.style.display !== 'none') {
+        area.style.display = 'none';
+        return;
+    }
+
+    area.style.display = 'block';
+    area.innerHTML = '<div style="text-align:center;padding:1rem;color:var(--text-muted);">⏳ 正在加载全体学生数据...</div>';
+
+    fetch('/mastery/stats/?course_id=' + courseId)
+    .then(res => res.json())
+    .then(data => {
+        const all = data.stats || [];
+        const cls = cachedMasteryStats || [];
+        if (all.length === 0) {
+            area.innerHTML = '<div style="color:var(--text-muted);padding:1rem;">全体学生暂无掌握数据~</div>';
+            return;
+        }
+        const allMap = {};
+        all.forEach(s => allMap[s.kp_id] = s.rate);
+
+        const avg = (arr) => arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0;
+        const clsAvg = avg(cls.map(s => s.rate));
+        const allAvg = avg(all.map(s => s.rate));
+        const weakCls = cls.filter(s => s.rate < 30).length;
+        const weakAll = all.filter(s => s.rate < 30).length;
+        const strongCls = cls.filter(s => s.rate >= 70).length;
+        const strongAll = all.filter(s => s.rate >= 70).length;
+
+        // 班级明显落后于整体的知识点（整体不错但本班差很多）
+        const lagging = cls
+            .filter(s => allMap[s.kp_id] !== undefined && (allMap[s.kp_id] - s.rate) >= 15)
+            .sort((a, b) => (allMap[b.kp_id] - b.rate) - (allMap[a.kp_id] - a.rate))
+            .slice(0, 10);
+
+        let html = `<div style="border:2px solid var(--accent-pink);border-radius:var(--radius);padding:1rem;background:#FFF5F9;">
+            <div style="font-weight:700;color:var(--pencil);margin-bottom:10px;">📊 对比：<span style="color:var(--accent-pink);">${className}</span> vs <span style="color:var(--accent-teal);">所有学生</span></div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                <div style="flex:1;min-width:150px;text-align:center;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;">
+                    <div style="font-size:0.75rem;color:var(--text-muted);">平均掌握率</div>
+                    <div style="font-size:1.3rem;font-weight:700;">${clsAvg}% <span style="font-size:0.8rem;color:var(--accent-teal);">/ ${allAvg}%</span></div>
+                </div>
+                <div style="flex:1;min-width:150px;text-align:center;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;">
+                    <div style="font-size:0.75rem;color:var(--text-muted);">薄弱知识点(&lt;30%)</div>
+                    <div style="font-size:1.3rem;font-weight:700;color:#ef4444;">${weakCls} <span style="font-size:0.8rem;color:var(--text-muted);">/ ${weakAll}</span></div>
+                </div>
+                <div style="flex:1;min-width:150px;text-align:center;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;">
+                    <div style="font-size:0.75rem;color:var(--text-muted);">已掌握(≥70%)</div>
+                    <div style="font-size:1.3rem;font-weight:700;color:#22c55e;">${strongCls} <span style="font-size:0.8rem;color:var(--text-muted);">/ ${strongAll}</span></div>
+                </div>
+            </div>`;
+
+        if (lagging.length > 0) {
+            html += `<div style="font-weight:600;color:var(--accent-orange);margin-bottom:6px;">⚠️ 本班明显落后于全体的知识点（差值≥15%）：</div>`;
+            lagging.forEach(s => {
+                html += `<div style="display:flex;align-items:center;gap:8px;font-size:0.85rem;padding:3px 0;">
+                    <span style="flex:1;">${s.name || s.kp_id}</span>
+                    <span style="color:#ef4444;">本班 ${s.rate}%</span>
+                    <span style="color:var(--text-muted);">→</span>
+                    <span style="color:#22c55e;">全体 ${allMap[s.kp_id]}%</span>
+                </div>`;
+            });
+        } else {
+            html += `<div style="font-size:0.85rem;color:var(--text-muted);">✅ 本班掌握情况与全体基本持平，没有明显落后的知识点。</div>`;
+        }
+        html += `</div>`;
+        area.innerHTML = html;
+    })
+    .catch(() => {
+        area.innerHTML = '<div style="color:var(--accent-red);padding:1rem;">对比数据加载失败</div>';
+    });
+}
+
+// 点击热力图色块：弹提示
+function showKpDetail(name, rate) {
+    const clr = rate < 30 ? '#ef4444' : rate < 70 ? '#f59e0b' : '#22c55e';
+    const tip = document.getElementById('kpDetailTip');
+    if (!tip) {
+        const el = document.createElement('div');
+        el.id = 'kpDetailTip';
+        el.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9999;padding:6px 16px;border-radius:20px;background:#4a3728;color:#fff;font-size:0.85rem;font-weight:600;white-space:nowrap;pointer-events:none;transition:opacity 0.2s;';
+        document.body.appendChild(el);
+    }
+    const t = document.getElementById('kpDetailTip');
+    t.textContent = `${name}  —  ${rate}%`;
+    t.style.opacity = '1';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.opacity = '0'; }, 1800);
+}
+
+// 展开/收起全部知识点（紧凑多列 + 分区）
+function toggleAllKPs() {
+    const area = document.getElementById('masteryAllArea');
+    const btn = document.getElementById('btnToggleAllKPs');
+    const isOpen = area.style.display !== 'none';
+    if (isOpen) {
+        area.style.display = 'none';
+        btn.innerHTML = '📋 展开查看详情 ▸';
+    } else {
+        if (!area.innerHTML) {
+            const weakKP = cachedMasteryStats.filter(s => s.rate < 30);
+            const midKP = cachedMasteryStats.filter(s => s.rate >= 30 && s.rate < 70);
+            const strongKP = cachedMasteryStats.filter(s => s.rate >= 70);
+
+            function sectionHtml(items, title, emoji, titleClr, bg, bd) {
+                if (items.length === 0) return '';
+                let h = `<div style="margin-top:10px;padding:8px;background:${bg};border-radius:10px;border:1px solid ${bd};">
+                    <div style="font-weight:700;font-size:0.82rem;color:${titleClr};margin-bottom:6px;">
+                        ${emoji} ${title} <span style="font-size:0.7rem;">(${items.length}个)</span>
+                    </div>`;
+                h += `<div style="display:flex;flex-wrap:wrap;gap:4px;">`;
+                items.forEach(s => {
+                    const clr = s.rate < 30 ? '#ef4444' : s.rate < 50 ? '#f59e0b' : s.rate < 70 ? '#fbbf24' : s.rate < 85 ? '#4ade80' : '#16a34a';
+                    h += `<span title="${s.name} — ${s.rate}%"
+                        style="display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border-radius:12px;font-size:0.7rem;background:${bg};border:1px solid ${bd};white-space:nowrap;cursor:default;">
+                        <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${clr};flex-shrink:0;"></span>
+                        ${s.name} <b style="color:${clr};">${s.rate}%</b>
+                    </span>`;
+                });
+                h += `</div></div>`;
+                return h;
+            }
+
+            let html = sectionHtml(weakKP, '薄弱知识点', '🔴', '#dc2626', '#FEF2F2', '#FECACA');
+            html += sectionHtml(midKP, '中等知识点', '🟡', '#d97706', '#FFFBEB', '#FDE68A');
+            html += sectionHtml(strongKP, '已掌握知识点', '🟢', '#16a34a', '#ECFDF5', '#A7F3D0');
+
+            area.innerHTML = html;
+        }
+        area.style.display = 'block';
+        btn.innerHTML = '📋 收起 ▲';
+    }
+}
+
+// 通用 SSE 流式读取：逐分片调用 onContent(text)，流结束时 resolve(done 事件的 payload 或 null)
+function streamSSE(url, options, onContent) {
+    return new Promise((resolve, reject) => {
+        fetch(url, options).then(resp => {
+            if (!resp.ok || !resp.body) throw new Error('stream-unavailable');
+            const reader = resp.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let buf = '';
+            let doneObj = null;
+            function pump() {
+                return reader.read().then(({ done, value }) => {
+                    if (done) { resolve(doneObj); return; }
+                    buf += decoder.decode(value, { stream: true });
+                    let idx;
+                    while ((idx = buf.indexOf('\n\n')) >= 0) {
+                        const raw = buf.slice(0, idx);
+                        buf = buf.slice(idx + 2);
+                        let ev = 'message', data = '';
+                        raw.split('\n').forEach(line => {
+                            if (line.indexOf('event:') === 0) ev = line.slice(6).trim();
+                            else if (line.indexOf('data:') === 0) data += line.slice(5).trim();
+                        });
+                        if (!data) continue;
+                        let obj;
+                        try { obj = JSON.parse(data); } catch (e) { obj = { text: data }; }
+                        if (ev === 'content') onContent(obj.text || '');
+                        else if (ev === 'done') doneObj = obj;
+                    }
+                    return pump();
+                });
+            }
+            return pump();
+        }).catch(err => reject(err));
+    });
+}
+
+// AI 生成教学计划（流式输出）
+function generateTeachingPlan() {
+    const courseId = document.getElementById('masteryCourseSelect').value;
+    const classId = document.getElementById('masteryClassSelect').value;
+    if (!courseId) return;
+
+    const btn = document.getElementById('btnAiPlan');
+    btn.disabled = true;
+    btn.textContent = '⏳ AI 生成中...';
+    const resultEl = document.getElementById('aiPlanResult');
+    resultEl.style.display = 'block';
+    resultEl.innerHTML = '<span style="color:var(--accent-orange);">🤖 AI 正在分析学情并生成教学计划...</span>';
+
+    let planText = '';
+    streamSSE('/mastery/plan/stream/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ course_id: courseId, classroom_id: classId })
+    }, chunk => {
+        planText += chunk;
+        resultEl.innerHTML = '<div class="md-body">' + mdToHtml(planText) + '</div>';
+        resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }).then(() => {
+        btn.disabled = false;
+        btn.textContent = '🤖 AI 生成教学计划';
+        if (!planText) {
+            resultEl.innerHTML = '<span style="color:var(--accent-red);">AI 未返回内容，请重试</span>';
+        }
+    }).catch(err => {
+        btn.disabled = false;
+        btn.textContent = '🤖 AI 生成教学计划';
+        resultEl.innerHTML = '<span style="color:var(--accent-red);">请求失败: ' + err.message + '</span>';
+    });
+}
+
+// ========== 教师端教学视频 ==========
+function generateTeacherVideo() {
+    const courseId = document.getElementById('masteryCourseSelect').value;
+    const classId = document.getElementById('masteryClassSelect').value;
+    if (!courseId) { showOpMsg('请先选择课程', true); return; }
+
+    // 获取课程名称（用于顶部横幅）
+    const courseSelect = document.getElementById('masteryCourseSelect');
+    const selectedOption = courseSelect.options[courseSelect.selectedIndex];
+    const courseName = selectedOption ? selectedOption.text : '课程';
+
+    // 显示加载状态
+    const overlay = document.getElementById('teacherVideoOverlay');
+    overlay.style.display = 'flex';
+    document.getElementById('teacherVideoSlideImage').style.display = 'none';
+    document.getElementById('teacherVideoSlidePlaceholder').style.display = 'block';
+    document.getElementById('teacherVideoSlidePlaceholder').innerHTML = 
+        '<div style="font-size:2rem;margin-bottom:0.5rem;">⏳</div>' +
+        '<div>AI正在分析班级学情并生成教学PPT...</div>';
+    document.getElementById('teacherVideoStatus').textContent = '生成中...';
+    document.getElementById('btnTeacherVideoPlay').style.display = '';
+    document.getElementById('btnTeacherVideoPause').style.display = 'none';
+    document.getElementById('teacherVideoSlideIndicator').textContent = '幻灯片 0/0';
+    document.getElementById('teacherVideoProgressBar').style.width = '0%';
+
+    // ★ 开始时隐藏下载按钮（等生成成功后再显示）
+    const downloadBtn = document.getElementById('btnDownloadPPT');
+    if (downloadBtn) downloadBtn.style.display = 'none';
+
+    fetch('/teacher/video/slides/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ course_id: courseId, classroom_id: classId || '' })
+    })
+    .then(res => res.json())
+    .then(r => {
+        if (r.error) {
+            closeTeacherVideo();
+            showOpMsg(r.error, true);
+            return;
+        }
+
+        // 保存班级信息到全局变量（供 renderTeacherSlide 使用）
+        window.className = r.class_name || '';
+        window.classAvgRate = r.class_avg_rate || 0;
+        window.courseName = courseName;
+
+        // ★★★ 为每个 slide 添加班级信息，并强制开启 fast_mode ★★★
+        teacherVideoSlides = (r.slides || []).map(s => ({
+            ...s,
+            fast_mode: s.fast_mode !== undefined ? s.fast_mode : true,
+            class_name: r.class_name || '',
+            class_avg_rate: r.class_avg_rate || 0
+        }));
+
+        teacherVideoCurrentIndex = 0;
+
+        if (teacherVideoSlides.length === 0) {
+            closeTeacherVideo();
+            showOpMsg('正在生成幻灯片内容，稍后可在我的教学视频中查看。', true);
+            return;
+        }
+
+        // ★ 生成成功后显示下载按钮
+        const downloadBtn = document.getElementById('btnDownloadPPT');
+        if (downloadBtn) downloadBtn.style.display = '';
+
+        // ★★★ 渲染第一页 ★★★
+        renderTeacherSlide(0);
+        document.getElementById('teacherVideoStatus').textContent = '✅ 就绪 — 点击播放开始讲解';
+    })
+    .catch(err => {
+        closeTeacherVideo();
+        showOpMsg('生成失败: ' + err.message, true);
+    });
+}
+
+// ===== 我的教学视频（后台生成 / 保存 / 删除） =====
+function openTeacherVideos() {
+    document.getElementById('teacherVideosOverlay').style.display = 'flex';
+    loadTeacherVideos();
+}
+
+function closeTeacherVideos() {
+    document.getElementById('teacherVideosOverlay').style.display = 'none';
+    if (teacherVideosPollTimer) { clearInterval(teacherVideosPollTimer); teacherVideosPollTimer = null; }
+}
+
+function loadTeacherVideos() {
+    fetch('/video/list/', { headers: { 'X-CSRFToken': getCookie('csrftoken') } })
+    .then(res => res.json())
+    .then(r => {
+        savedTeacherVideos = (r.videos || []).filter(v => v.kind === 'teacher');
+        renderTeacherVideos();
+        const generating = savedTeacherVideos.some(v => v.status === 'generating');
+        if (generating) {
+            if (!teacherVideosPollTimer) teacherVideosPollTimer = setInterval(loadTeacherVideos, 3000);
+        } else if (teacherVideosPollTimer) {
+            clearInterval(teacherVideosPollTimer);
+            teacherVideosPollTimer = null;
+        }
+    })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+function renderTeacherVideos() {
+    const el = document.getElementById('teacherVideosBody');
+    if (!savedTeacherVideos.length) {
+        el.innerHTML = '<div style="text-align:center;padding:2rem;color:var(--text-muted);">🎬 暂无保存的教学视频</div>';
+        return;
+    }
+    let html = '';
+    savedTeacherVideos.forEach(v => {
+        let badge = '';
+        if (v.status === 'generating') badge = '<span style="color:var(--accent-orange);font-weight:600;">⏳ 生成中 ' + escHtml(v.progress || '') + '</span>';
+        else if (v.status === 'done') badge = '<span style="color:var(--accent-green);font-weight:600;">✅ 已完成</span>';
+        else badge = '<span style="color:var(--accent-red);font-weight:600;">❌ 失败</span>';
+        html += '<div style="border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:0.6rem;padding:0.6rem 0.7rem;">';
+        html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">';
+        html += '<div style="flex:1;min-width:0;">';
+        html += '<div style="font-weight:600;font-size:0.9rem;">🎬 ' + escHtml(v.title || '未命名视频') + '</div>';
+        html += '<div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">' + badge + ' · ' + escHtml(v.created_at || '') + ' · ' + v.total_slides + ' 页</div>';
+        if (v.status === 'error' && v.error) html += '<div style="font-size:0.75rem;color:var(--accent-red);margin-top:2px;">' + escHtml(v.error) + '</div>';
+        html += '</div>';
+        html += '<div style="display:flex;gap:6px;flex-shrink:0;">';
+        if (v.status === 'done' && v.total_slides > 0) {
+            html += '<button class="btn btn-doodle btn-teal btn-sm" style="font-size:0.75rem;" onclick="playSavedTeacherVideo(' + v.id + ')">▶ 播放</button>';
+        }
+        html += '<button class="btn-inline btn-inline-no" style="font-size:0.75rem;" onclick="deleteTeacherVideo(' + v.id + ')">🗑 删除</button>';
+        html += '</div></div></div>';
+    });
+    el.innerHTML = html;
+}
+
+function playSavedTeacherVideo(id) {
+    const v = savedTeacherVideos.find(x => x.id === id);
+    if (!v || !v.slides || v.slides.length === 0) { showOpMsg('该视频暂无幻灯片', true); return; }
+    teacherVideoSlides = v.slides;
+    teacherVideoCurrentIndex = 0;
+    document.getElementById('teacherVideoOverlay').style.display = 'flex';
+    renderTeacherSlide(0);
+    document.getElementById('teacherVideoStatus').textContent = '✅ 就绪 — 点击播放开始讲解';
+    
+    // ★ 显示下载PPT按钮
+    const btn = document.getElementById('btnDownloadPPT');
+    if (btn) btn.style.display = '';
+}
+
+function downloadPPT() {
+    console.log('📥 教师端下载PPT被点击');
+    const courseId = document.getElementById('masteryCourseSelect').value;
+    const classId = document.getElementById('masteryClassSelect').value;
+    if (!courseId) {
+        showOpMsg('请先选择课程', true);
+        return;
+    }
+
+    const btn = document.getElementById('btnDownloadPPT');
+    const originalText = btn.textContent;
+    btn.textContent = '⏳ 生成中...';
+    btn.disabled = true;
+
+    const formData = new FormData();
+    formData.append('course_id', courseId);
+    if (classId) formData.append('classroom_id', classId);
+
+    fetch('/teacher/ppt/download/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: formData
+    })
+    .then(response => {
+        btn.textContent = originalText;
+        btn.disabled = false;
+        if (!response.ok) {
+            return response.json().then(err => { throw new Error(err.error || '下载失败'); });
+        }
+        return response.blob().then(blob => {
+            const contentDisposition = response.headers.get('Content-Disposition');
+            let filename = '教学PPT.pptx';
+            if (contentDisposition) {
+                const match = contentDisposition.match(/filename="(.+?)"/);
+                if (match) filename = match[1];
+            }
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+            showOpMsg('✅ PPT下载成功！', false);
+        });
+    })
+    .catch(err => {
+        btn.textContent = originalText;
+        btn.disabled = false;
+        showOpMsg('下载失败: ' + err.message, true);
+    });
+}
+
+function deleteTeacherVideo(id) {
+    if (!confirm('确认删除该视频？')) return;
+    fetch('/video/delete/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ video_id: id })
+    })
+    .then(res => res.json())
+    .then(r => { if (r.ok) loadTeacherVideos(); else showOpMsg(r.error || '删除失败', true); })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+function renderTeacherSlide(index) {
+    if (!teacherVideoSlides || index >= teacherVideoSlides.length) return;
+    teacherVideoCurrentIndex = index;
+    const slide = teacherVideoSlides[index];
+
+    document.getElementById('teacherVideoSlideTitle').textContent = slide.title || ('幻灯片 ' + (index + 1));
+
+    if (slide.fast_mode) {
+        document.getElementById('teacherVideoSlideImage').style.display = 'none';
+        document.getElementById('teacherVideoSlidePlaceholder').style.display = 'block';
+
+        const points = slide.points || [];
+        
+        // 按类型分组
+        let goalItems = [], coreItems = [], analogyItems = [], keyItems = [];
+        let mistakeItems = [], interactItems = [], taskItems = [], otherItems = [];
+
+        points.forEach(p => {
+            if (p.includes('🎯')) goalItems.push(p);
+            else if (p.includes('📖')) coreItems.push(p);
+            else if (p.includes('💡')) analogyItems.push(p);
+            else if (p.includes('🔑')) keyItems.push(p);
+            else if (p.includes('⚠️')) mistakeItems.push(p);
+            else if (p.includes('💬')) interactItems.push(p);
+            else if (p.includes('📝')) taskItems.push(p);
+            else if (p.includes('🧠')) memoryItems.push(p);
+            else if (p.includes('📊')) dataItems.push(p);
+            else otherItems.push(p);
+        });
+
+        function renderGroup(items, icon, color, label) {
+            if (items.length === 0) return '';
+            return `
+                <div style="margin-bottom:8px;background:rgba(255,255,255,0.04);border-radius:8px;padding:6px 12px;border-left:3px solid ${color};">
+                    <div style="font-size:0.7rem;color:${color};font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-bottom:2px;">${icon} ${label}</div>
+                    ${items.map(p => `<div style="font-size:0.9rem;color:#e0e0e0;line-height:1.6;padding:1px 0;">${escHtml(p.replace(/^[^\s]+\s/, ''))}</div>`).join('')}
+                </div>
+            `;
+        }
+
+        let contentHtml = '';
+        contentHtml += renderGroup(goalItems, '🎯', '#ffd700', '学习目标');
+        contentHtml += renderGroup(coreItems, '📖', '#87ceeb', '核心概念');
+        contentHtml += renderGroup(analogyItems, '💡', '#98fb98', '生活类比');
+        contentHtml += renderGroup(keyItems, '🔑', '#ffd700', '关键要点');
+        contentHtml += renderGroup(mistakeItems, '⚠️', '#ff6b6b', '常见误区');
+        contentHtml += renderGroup(interactItems, '💬', '#ffa500', '课堂互动');
+        contentHtml += renderGroup(taskItems, '📝', '#dda0dd', '课后任务');
+        contentHtml += renderGroup(memoryItems, '🧠', '#dda0dd', '记忆技巧');
+        contentHtml += renderGroup(dataItems, '📊', '#87ceeb', '关键数据');
+
+        if (otherItems.length > 0) {
+            contentHtml += `
+                <div style="margin-bottom:8px;background:rgba(255,255,255,0.03);border-radius:8px;padding:6px 12px;border-left:3px solid #888;">
+                    <div style="font-size:0.7rem;color:#888;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-bottom:2px;">📌 要点</div>
+                    ${otherItems.map(p => `<div style="font-size:0.9rem;color:#ccc;line-height:1.6;padding:1px 0;">• ${escHtml(p)}</div>`).join('')}
+                </div>
+            `;
+        }
+
+        const courseSelect = document.getElementById('masteryCourseSelect');
+        const courseName = courseSelect ? courseSelect.options[courseSelect.selectedIndex]?.text || '课程' : '课程';
+        const className = window.className || '';
+        const classAvgRate = window.classAvgRate || 0;
+
+        document.getElementById('teacherVideoSlidePlaceholder').innerHTML = `
+            <div style="width:100%;height:100%;min-height:420px;
+                background: linear-gradient(145deg, #0d0b1a, #1a1630, #0f0c29);
+                border-radius: 16px; 
+                display: flex; flex-direction: column; 
+                padding: 1.8rem 2.5rem; 
+                box-sizing: border-box;
+                color: #fff;
+                position: relative;
+                box-shadow: inset 0 0 60px rgba(100,100,255,0.05);">
+                
+                <!-- 顶部横幅 -->
+                <div style="display:flex;justify-content:space-between;align-items:center;
+                    border-bottom: 2px solid rgba(255,215,0,0.3); padding-bottom: 0.5rem; margin-bottom: 0.8rem;">
+                    <span style="font-size:0.8rem;color:rgba(255,215,0,0.7);font-weight:600;letter-spacing:1px;">📚 ${escHtml(courseName)}</span>
+                    <span style="font-size:0.7rem;color:rgba(255,255,255,0.3);">${index+1} / ${teacherVideoSlides.length}</span>
+                </div>
+                
+                <!-- 标题 -->
+                <h2 style="font-size:1.4rem;color:#fff;margin:0 0 0.6rem 0;text-align:center;font-weight:700;letter-spacing:1px;text-shadow:0 2px 8px rgba(0,0,0,0.3);">
+                    ${escHtml(slide.title || '')}
+                </h2>
+                
+                <!-- 内容区 - 带滚动 -->
+                <div style="flex:1;overflow-y:auto;padding-right:4px;">
+                    ${contentHtml}
+                </div>
+                
+                <!-- 底部 -->
+                <div style="margin-top:0.5rem;text-align:center;font-size:0.65rem;color:rgba(255,255,255,0.2);border-top:1px solid rgba(255,255,255,0.05);padding-top:0.4rem;">
+                    ${className ? `${escHtml(className)} · 掌握率 ${classAvgRate}%` : ''}
+                </div>
+            </div>
+        `;
+    } 
+    else if (slide.image_ok && slide.image_url) {
+        const img = document.getElementById('teacherVideoSlideImage');
+        img.src = slide.image_url;
+        img.style.display = '';
+        img.alt = slide.title;
+        document.getElementById('teacherVideoSlidePlaceholder').style.display = 'none';
+    } 
+    else {
+        // 降级模式
+        document.getElementById('teacherVideoSlideImage').style.display = 'none';
+        document.getElementById('teacherVideoSlidePlaceholder').style.display = 'block';
+        const bullets = (slide.points || []).map(p => '• ' + escHtml(p)).join('<br>');
+        document.getElementById('teacherVideoSlidePlaceholder').innerHTML =
+            '<div style="font-size:1rem;line-height:2;text-align:left;padding:1rem;max-width:600px;margin:0 auto;color:#ddd;">' +
+            '<b style="color:#fff;font-size:1.1rem;">' + escHtml(slide.title || '') + '</b><br><br>' +
+            (slide.image_error ? '<span style="color:#f08080;font-size:0.8rem;">图片生成失败: ' + escHtml(slide.image_error) + '</span><br><br>' : '') +
+            bullets + '</div>';
+    }
+
+    document.getElementById('teacherVideoSlideIndicator').textContent = '幻灯片 ' + (index + 1) + ' / ' + teacherVideoSlides.length;
+    document.getElementById('teacherVideoProgressBar').style.width = ((index + 1) / teacherVideoSlides.length * 100) + '%';
+    document.getElementById('btnTeacherVideoPrev').disabled = (index === 0);
+    document.getElementById('btnTeacherVideoNext').disabled = (index === teacherVideoSlides.length - 1);
+}
+
+function toggleTeacherVideo() {
+    if (teacherVideoIsPlaying) { pauseTeacherVideo(); } else { playTeacherSlide(teacherVideoCurrentIndex); }
+}
+
+function playTeacherSlide(index) {
+    stopTeacherVideo();
+    renderTeacherSlide(index);
+    const slide = teacherVideoSlides[index];
+    if (!slide || !slide.narration) {
+        document.getElementById('teacherVideoStatus').textContent = '⚠️ 本页无讲解文本';
+        return;
+    }
+    document.getElementById('teacherVideoStatus').textContent = '🎤 合成语音中...';
+    document.getElementById('btnTeacherVideoPlay').style.display = 'none';
+    document.getElementById('btnTeacherVideoPause').style.display = '';
+    fetch('/study/video/audio/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ text: slide.narration })
+    })
+    .then(res => { if (!res.ok) throw new Error('语音合成失败'); return res.blob(); })
+    .then(blob => {
+        const url = URL.createObjectURL(blob);
+        teacherVideoCurrentAudio = new Audio(url);
+        teacherVideoCurrentAudio.onplay = function() {
+            teacherVideoIsPlaying = true;
+            document.getElementById('teacherVideoStatus').textContent =
+                '🔊 讲解中... (' + (teacherVideoCurrentIndex + 1) + '/' + teacherVideoSlides.length + ')';
+        };
+        teacherVideoCurrentAudio.onended = function() {
+            teacherVideoIsPlaying = false;
+            document.getElementById('btnTeacherVideoPlay').style.display = '';
+            document.getElementById('btnTeacherVideoPause').style.display = 'none';
+            document.getElementById('teacherVideoStatus').textContent = '✅ 本页讲解完成';
+            cleanupTeacherAudio();
+            if (document.getElementById('teacherVideoAutoPlay').checked &&
+                teacherVideoCurrentIndex < teacherVideoSlides.length - 1) {
+                teacherVideoAutoAdvanceTimeout = setTimeout(() => playTeacherSlide(teacherVideoCurrentIndex + 1), 800);
+            }
+        };
+        teacherVideoCurrentAudio.onerror = function() {
+            document.getElementById('teacherVideoStatus').textContent = '⚠️ 播放出错';
+            teacherVideoIsPlaying = false;
+            document.getElementById('btnTeacherVideoPlay').style.display = '';
+            document.getElementById('btnTeacherVideoPause').style.display = 'none';
+            cleanupTeacherAudio();
+        };
+        teacherVideoCurrentAudio.play().catch(err => {
+            document.getElementById('teacherVideoStatus').textContent = '⚠️ 播放失败';
+            teacherVideoIsPlaying = false;
+            document.getElementById('btnTeacherVideoPlay').style.display = '';
+            document.getElementById('btnTeacherVideoPause').style.display = 'none';
+        });
+    })
+    .catch(err => {
+        document.getElementById('teacherVideoStatus').textContent = '⚠️ ' + err.message;
+        document.getElementById('btnTeacherVideoPlay').style.display = '';
+        document.getElementById('btnTeacherVideoPause').style.display = 'none';
+    });
+}
+
+function pauseTeacherVideo() {
+    if (teacherVideoCurrentAudio) teacherVideoCurrentAudio.pause();
+    teacherVideoIsPlaying = false;
+    document.getElementById('btnTeacherVideoPlay').style.display = '';
+    document.getElementById('btnTeacherVideoPause').style.display = 'none';
+    document.getElementById('teacherVideoStatus').textContent = '⏸ 已暂停';
+    clearTeacherAutoAdvance();
+}
+
+function stopTeacherVideo() {
+    cleanupTeacherAudio();
+    clearTeacherAutoAdvance();
+    teacherVideoIsPlaying = false;
+    document.getElementById('btnTeacherVideoPlay').style.display = '';
+    document.getElementById('btnTeacherVideoPause').style.display = 'none';
+    document.getElementById('teacherVideoStatus').textContent = '⏹ 已停止';
+}
+
+function prevTeacherSlide() {
+    stopTeacherVideo();
+    if (teacherVideoCurrentIndex > 0) renderTeacherSlide(teacherVideoCurrentIndex - 1);
+}
+
+function nextTeacherSlide() {
+    stopTeacherVideo();
+    if (teacherVideoCurrentIndex < teacherVideoSlides.length - 1) renderTeacherSlide(teacherVideoCurrentIndex + 1);
+}
+
+function cleanupTeacherAudio() {
+    if (teacherVideoCurrentAudio) {
+        try { teacherVideoCurrentAudio.pause(); } catch(e) {}
+        teacherVideoCurrentAudio = null;
+    }
+}
+
+function clearTeacherAutoAdvance() {
+    if (teacherVideoAutoAdvanceTimeout) {
+        clearTimeout(teacherVideoAutoAdvanceTimeout);
+        teacherVideoAutoAdvanceTimeout = null;
+    }
+}
+
+function closeTeacherVideo() {
+    // 停止播放
+    stopTeacherVideo();
+    // 清空幻灯片数据
+    teacherVideoSlides = [];
+    teacherVideoCurrentIndex = 0;
+    // 隐藏播放器
+    document.getElementById('teacherVideoOverlay').style.display = 'none';
+    // 隐藏下载按钮
+    const downloadBtn = document.getElementById('btnDownloadPPT');
+    if (downloadBtn) downloadBtn.style.display = 'none';
+}
+
+function escHtml(s) {
+    if (!s) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function createNewCourse() {
+    const name = document.getElementById('courseName').value.trim();
+    if (!name) { showOpMsg('请输入课程名称', true); return; }
+    const desc = document.getElementById('courseDesc').value.trim();
+    fetch('/course/create/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ name, description: desc })
+    })
+    .then(res => res.json())
+    .then(r => {
+        showOpMsg(r.msg, !!r.error);
+        if (!r.error) { document.getElementById('courseName').value = ''; document.getElementById('courseDesc').value = ''; loadCoursesList(); }
+    });
+}
+
+// ===== 班级管理 =====
+let lastTeacherClasses = [];
+
+function loadTeacherClasses() {
+    fetch('/class/my/')
+    .then(res => res.json())
+    .then(data => {
+        lastTeacherClasses = data.classrooms || [];
+        const el = document.getElementById('teacherClassList');
+        // 更新学情统计面板的范围下拉：真实班名在前，末尾是「所有学生」
+        const classSel = document.getElementById('masteryClassSelect');
+        if (classSel) {
+            classSel.innerHTML = '';
+            (data.classrooms || []).forEach(c => {
+                classSel.innerHTML += `<option value="${c.id}">${escHtml(c.name)}</option>`;
+            });
+            classSel.innerHTML += '<option value="">🌍 所有学生</option>';
+            // 有班级时默认选中第一个班（浏览器会自动选第一个，这里显式兜底）
+            if (data.classrooms && data.classrooms.length > 0) {
+                classSel.value = data.classrooms[0].id;
+            }
+        }
+        const countEl = document.getElementById('classManageCount');
+        if (countEl) countEl.textContent = (data.classrooms && data.classrooms.length) ? '共 ' + data.classrooms.length + ' 个班级' : '';
+        if (!data.classrooms || data.classrooms.length === 0) {
+            el.innerHTML = '<div style="color:var(--text-muted);padding:2rem;text-align:center;">还没有创建班级，请在左侧输入班级名称创建~</div>';
+            return;
+        }
+        let html = '';
+        data.classrooms.forEach(c => {
+            const tags = (c.course_names || []).length
+                ? (c.course_names || []).map(n => `<span class="class-card-tag">📚 ${escHtml(n)}</span>`).join('')
+                : '<span class="class-card-tag">尚未关联课程</span>';
+            html += `<div class="class-card">
+                <div class="class-card-top">
+                    <span class="class-card-code"># ${escHtml(c.code)}</span>
+                    <span class="class-card-count">👥 ${c.count} 人</span>
+                </div>
+                <div class="class-card-name">${escHtml(c.name)}</div>
+                <div class="class-card-courses">${tags}</div>
+                <div class="class-card-actions">
+                    <a href="/class/${c.id}/space/" class="class-card-btn primary">🏫 进入空间</a>
+                    <button class="class-card-btn" onclick="toggleMembers(${c.id}, this)">👥 成员</button>
+                    <button class="class-card-btn" onclick="manageCourses(${c.id})">📚 课程</button>
+                    <button class="class-card-btn" onclick="openTaskPopup(${c.id})">📝 发布任务</button>
+                    <button class="class-card-btn" onclick="editClass(${c.id})">✎ 编辑</button>
+                </div>
+                <div class="member-list" id="editpanel-${c.id}" style="display:none;margin-top:0.7rem;padding-top:0.7rem;border-top:1px solid var(--border);"></div>
+                <div class="member-list" id="members-${c.id}" style="display:none;margin-top:0.7rem;padding-top:0.7rem;border-top:1px solid var(--border);"></div>
+            </div>`;
+        });
+        el.innerHTML = html;
+    })
+    .catch(() => { document.getElementById('teacherClassList').innerHTML = '<span style="color:var(--text-muted);">加载失败</span>'; });
+}
+
+function editClass(id) {
+    const el = document.getElementById('editpanel-' + id);
+    if (el.style.display === 'block') { el.style.display = 'none'; return; }
+    const c = lastTeacherClasses.find(x => x.id === id);
+    const name = c ? c.name : '';
+    el.innerHTML =
+        `<div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <input class="form-control input-doodle" id="rename-${id}" value="${escHtml(name)}" placeholder="班级名称" style="flex:1;min-width:140px;">
+            <button class="btn btn-doodle btn-blue btn-sm" onclick="saveRename(${id})">保存</button>
+            <button class="btn btn-doodle btn-red btn-sm" onclick="deleteClass(${id})">🗑 删除班级</button>
+        </div>`;
+    el.style.display = 'block';
+}
+
+function saveRename(id) {
+    const name = document.getElementById('rename-' + id).value.trim();
+    if (!name) { showOpMsg('请输入班级名称', true); return; }
+    fetch('/class/' + id + '/rename/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ name: name })
+    })
+    .then(res => res.json())
+    .then(r => { showOpMsg(r.msg, !!r.error); if (!r.error) loadTeacherClasses(); })
+    .catch(err => showOpMsg('保存失败: ' + err.message, true));
+}
+
+function deleteClass(id) {
+    if (!confirm('确定删除该班级吗？班级成员、讨论、资料与任务将一并删除，且不可恢复。')) return;
+    fetch('/class/' + id + '/delete/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') }
+    })
+    .then(res => res.json())
+    .then(r => { showOpMsg(r.msg, !!r.error); if (!r.error) loadTeacherClasses(); })
+    .catch(err => showOpMsg('删除失败: ' + err.message, true));
+}
+
+function createClass() {
+    const name = document.getElementById('className').value.trim();
+    if (!name) { showOpMsg('请输入班级名称', true); return; }
+    fetch('/class/create/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: new URLSearchParams({ name: name })
+    })
+    .then(res => res.json())
+    .then(r => {
+        showOpMsg(r.msg, !!r.error);
+        if (r.code) {
+            document.getElementById('newClassCode').textContent = '代号: ' + r.code;
+            document.getElementById('newClassCode').style.display = 'inline';
+            document.getElementById('className').value = '';
+            loadTeacherClasses();
+        }
+    })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+// 管理班级课程（点一次展开，再点收回）
+function manageCourses(roomId) {
+    const el = document.getElementById('members-' + roomId);
+    if (el.style.display === 'block' && el.classList.contains('course-mode')) {
+        el.style.display = 'none';
+        el.classList.remove('course-mode');
+        return;
+    }
+    fetch('/class/' + roomId + '/')
+    .then(res => res.json())
+    .then(data => {
+        const currentPks = data.course_pks || [];
+        fetch('/course/my/')
+        .then(res => res.json())
+        .then(r => {
+            const courses = r.courses || [];
+            let html = '<div style="max-height:200px;overflow-y:auto;">';
+            courses.forEach(c => {
+                const checked = currentPks.includes(c.id) ? 'checked' : '';
+                html += `<label style="display:flex;align-items:center;gap:6px;padding:4px 0;cursor:pointer;font-size:0.9rem;">
+                    <input type="checkbox" value="${c.id}" ${checked} onchange="updateClassCourse(${roomId})"> 📚 ${c.name}
+                </label>`;
+            });
+            html += '</div>';
+            el.innerHTML = html;
+            el.style.display = 'block';
+            el.classList.add('course-mode');
+        });
+    });
+}
+
+function updateClassCourse(roomId) {
+    const checks = document.querySelectorAll('#members-' + roomId + ' input[type=checkbox]:checked');
+    const ids = Array.from(checks).map(c => c.value);
+    const params = new URLSearchParams();
+    ids.forEach(id => params.append('course_ids', id));
+    fetch('/class/' + roomId + '/courses/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: params
+    })
+    .then(res => res.json())
+    .then(r => { showOpMsg(r.msg, false); loadTeacherClasses(); })
+    .catch(err => showOpMsg('操作失败: ' + err.message, true));
+}
+
+function toggleMembers(roomId, btn) {
+    const el = document.getElementById('members-' + roomId);
+    if (el.style.display === 'block') { el.style.display = 'none'; btn.textContent = '👥 查看成员'; return; }
+    fetch('/class/' + roomId + '/')
+    .then(res => res.json())
+    .then(data => {
+        if (!data.members || data.members.length === 0) {
+            el.innerHTML = '<span style="color:var(--text-muted);font-size:0.85rem;">还没有成员~</span>';
+        } else {
+            let html = '';
+            data.members.forEach(m => {
+                html += `<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0;font-size:0.85rem;">
+                    <span>👤 ${m.username}</span>
+                    <button class="btn-inline btn-inline-no" style="font-size:0.65rem;padding:1px 6px;"
+                        onclick="removeMember(${roomId}, ${m.id}, '${m.username}')">移除</button>
+                </div>`;
+            });
+            el.innerHTML = html;
+        }
+        el.style.display = 'block';
+        btn.textContent = '收起';
+    })
+    .catch(err => showOpMsg('加载失败: ' + err.message, true));
+}
+
+function removeMember(roomId, userId, username) {
+    if (!confirm('确定移除 ' + username + ' 吗？')) return;
+    fetch('/class/' + roomId + '/remove/' + userId + '/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') }
+    })
+    .then(res => res.json())
+    .then(r => {
+        showOpMsg(r.msg, !!r.error);
+        if (!r.error) toggleMembers(roomId, { textContent: '收起' });
+    })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+// ===== 发布班级任务弹窗 =====
+let taskRoomId = null;
+let editingTaskId = null;   // 非空表示正在编辑已有任务
+window.generatedQuestions = [];
+
+function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
+function loadTaskClassOptions(preferredId) {
+    const sel = document.getElementById('taskClassSelect');
+    const msel = document.getElementById('taskManageClassSelect');
+    if (sel) sel.innerHTML = '<option value="">加载中...</option>';
+    fetch('/class/my/')
+    .then(res => res.json())
+    .then(r => {
+        const rooms = r.classrooms || [];
+        if (sel) {
+            sel.innerHTML = rooms.length ? '' : '<option value="">暂无班级</option>';
+            rooms.forEach(c => { sel.innerHTML += `<option value="${c.id}">${c.name}（${c.code}）</option>`; });
+            if (preferredId && rooms.some(c => String(c.id) === String(preferredId))) {
+                sel.value = preferredId;
+            } else if (rooms.length) {
+                sel.value = rooms[0].id;
+            }
+            taskRoomId = sel.value ? parseInt(sel.value, 10) : null;
+        }
+        if (msel) {
+            msel.innerHTML = rooms.length ? '' : '<option value="">暂无班级</option>';
+            rooms.forEach(c => { msel.innerHTML += `<option value="${c.id}">${c.name}（${c.code}）</option>`; });
+        }
+    });
+}
+
+function openTaskPopup(roomId) {
+    editingTaskId = null;
+    document.getElementById('taskPopupTitle').textContent = '📝 发布班级任务';
+    document.getElementById('taskSaveBtn').textContent = '💾 存草稿';
+    document.getElementById('taskPublishBtn').textContent = '✅ 发布';
+    document.getElementById('taskClassSelect').disabled = false;
+    document.getElementById('taskTitle').value = '';
+    document.getElementById('taskDesc').value = '';
+    document.getElementById('taskDeadline').value = '';
+    document.getElementById('taskKpArea').style.display = 'none';
+    document.getElementById('taskKpBody').innerHTML = '';
+    document.getElementById('taskKpCount').textContent = '0';
+    document.getElementById('taskQuizPreview').innerHTML = '';
+    document.getElementById('taskAttachmentName').textContent = '';
+    document.getElementById('taskAttachmentFile').value = '';
+    document.getElementById('taskTypeSelect').value = 'quiz';
+    window.generatedQuestions = [];
+    onTaskTypeChange();
+    document.getElementById('taskPopupOverlay').classList.add('show');
+
+    loadTaskClassOptions(roomId);
+
+    // 加载教师的课程列表
+    document.getElementById('taskCourseSelect').innerHTML = '<option value="">加载中...</option>';
+    fetch('/course/my/')
+    .then(res => res.json())
+    .then(r => {
+        const sel = document.getElementById('taskCourseSelect');
+        sel.innerHTML = '<option value="">-- 请选择课程 --</option>';
+        (r.courses || []).forEach(c => {
+            sel.innerHTML += `<option value="${c.neo4j_id}">${c.name}</option>`;
+        });
+    });
+}
+
+function closeTaskPopup() {
+    document.getElementById('taskPopupOverlay').classList.remove('show');
+    taskRoomId = null;
+    editingTaskId = null;
+}
+
+function onTaskClassChange() {
+    const v = document.getElementById('taskClassSelect').value;
+    taskRoomId = v ? parseInt(v, 10) : null;
+}
+
+function onTaskTypeChange() {
+    const type = document.getElementById('taskTypeSelect').value;
+    document.getElementById('taskQuizArea').style.display = (type === 'quiz') ? 'block' : 'none';
+    document.getElementById('taskAttachmentArea').style.display = (type === 'doc' || type === 'homework') ? 'block' : 'none';
+}
+
+function onTaskCourseChange(after) {
+    const courseId = document.getElementById('taskCourseSelect').value;
+    const area = document.getElementById('taskKpArea');
+    const body = document.getElementById('taskKpBody');
+    if (!courseId) { area.style.display = 'none'; if (after) after(); return; }
+
+    area.style.display = 'block';
+    body.innerHTML = '<div style="text-align:center;padding:1rem;color:var(--text-muted);">加载知识点...</div>';
+    fetch('/study/kps/?course_id=' + courseId)
+    .then(res => res.json())
+    .then(data => {
+        const cats = data.categories || {};
+        if (!Object.keys(cats).length) {
+            body.innerHTML = '<div style="color:var(--text-muted);">该课程暂无知识点</div>';
+            if (after) after();
+            return;
+        }
+        let html = '';
+        for (const [cat, kps] of Object.entries(cats)) {
+            html += '<div class="kp-select-cat">' + cat + ' <span style="font-weight:400;font-size:0.75rem;color:var(--text-muted);">(' + kps.length + ')</span></div>';
+            html += '<div style="margin-bottom:6px;">';
+            kps.forEach(kp => {
+                html += '<span class="kp-select-item"><input type="checkbox" id="tkp_' + kp.id + '" value="' + kp.id + '" onchange="updateTaskKpCount()" checked><label for="tkp_' + kp.id + '">' + kp.name + '</label></span>';
+            });
+            html += '</div>';
+        }
+        body.innerHTML = html;
+        updateTaskKpCount();
+        if (after) after();
+    })
+    .catch(e => { body.innerHTML = '<div style="color:var(--accent-red);">加载失败</div>'; if (after) after(); });
+}
+
+function updateTaskKpCount() {
+    const checked = document.querySelectorAll('#taskKpBody input[type=checkbox]:checked');
+    document.getElementById('taskKpCount').textContent = checked.length;
+}
+
+function taskKpAll(checked) {
+    document.querySelectorAll('#taskKpBody input[type=checkbox]').forEach(cb => cb.checked = checked);
+    updateTaskKpCount();
+}
+
+function onTaskFileSelected() {
+    const f = document.getElementById('taskAttachmentFile').files[0];
+    document.getElementById('taskAttachmentName').textContent = f ? '已选：' + f.name : '';
+}
+
+function generateQuiz() {
+    const courseId = document.getElementById('taskCourseSelect').value;
+    if (!courseId) { showOpMsg('请先选择课程', true); return; }
+    if (!taskRoomId) { showOpMsg('请先选择班级', true); return; }
+    const types = Array.from(document.querySelectorAll('.quizTypeCb:checked')).map(cb => cb.value);
+    if (!types.length) { showOpMsg('请至少选择一种题型', true); return; }
+    const count = document.getElementById('taskQuizCount').value || '10';
+    const checked = document.querySelectorAll('#taskKpBody input[type=checkbox]:checked');
+    const kpIds = Array.from(checked).map(cb => cb.value).join(',');
+
+    document.getElementById('taskQuizStatus').textContent = '⏳ AI 正在出题（约需数十秒）...';
+    document.getElementById('taskQuizPreview').innerHTML = '<div style="color:var(--text-muted);">生成中...</div>';
+    const fd = new URLSearchParams({ course_id: courseId, kp_ids: kpIds, count: count });
+    types.forEach(t => fd.append('types', t));
+    fetch('/class/' + taskRoomId + '/task/generate/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: fd
+    })
+    .then(res => res.json())
+    .then(r => {
+        if (r.ok) {
+            document.getElementById('taskQuizStatus').textContent = '✅ 已生成 ' + r.questions.length + ' 题（可勾选发布）';
+            window.generatedQuestions = r.questions.map((q, idx) => Object.assign({}, q, { _idx: idx }));
+            renderQuizPreview();
+        } else {
+            document.getElementById('taskQuizStatus').textContent = '';
+            document.getElementById('taskQuizPreview').innerHTML = '<div style="color:var(--accent-red);">生成失败：' + esc(r.error || '解析失败') + '</div>';
+        }
+    })
+    .catch(err => {
+        document.getElementById('taskQuizStatus').textContent = '';
+        document.getElementById('taskQuizPreview').innerHTML = '<div style="color:var(--accent-red);">请求失败：' + esc(err.message) + '</div>';
+    });
+}
+
+function renderQuizPreview() {
+    const el = document.getElementById('taskQuizPreview');
+    if (!window.generatedQuestions.length) { el.innerHTML = ''; return; }
+    const typeLabel = { single: '单选', multiple: '多选', judge: '判断', fill: '填空', short: '简答' };
+    let html = '';
+    window.generatedQuestions.forEach((q, idx) => {
+        const optText = (q.options || []).map(o => o.key + '.' + o.text).join('　');
+        const ans = Array.isArray(q.answer) ? q.answer.join(',') : q.answer;
+        html += `<div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.4rem 0.5rem;margin-bottom:0.3rem;background:var(--bg-card);">
+            <label style="display:flex;gap:6px;align-items:flex-start;font-size:0.8rem;">
+                <input type="checkbox" id="quizQ_${idx}" checked style="margin-top:3px;">
+                <span><b>${idx + 1}. [${typeLabel[q.type] || q.type}]</b> ${esc(q.stem)}</span>
+            </label>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-left:22px;">${esc(optText)}${optText ? '　' : ''}✅ 答案：${esc(ans)}（${q.score}分）</div>
+        </div>`;
+    });
+    el.innerHTML = html;
+}
+
+function submitTask(publish) {
+    const title = document.getElementById('taskTitle').value.trim();
+    const courseId = document.getElementById('taskCourseSelect').value;
+    if (!title) { showOpMsg('请输入任务标题', true); return; }
+    if (!courseId) { showOpMsg('请选择课程', true); return; }
+    if (!taskRoomId && !editingTaskId) { showOpMsg('请选择班级', true); return; }
+
+    const taskType = document.getElementById('taskTypeSelect').value;
+    const checked = document.querySelectorAll('#taskKpBody input[type=checkbox]:checked');
+    const kpIds = Array.from(checked).map(cb => cb.value).join(',');
+
+    let questionsJson = '';
+    if (taskType === 'quiz') {
+        const selected = [];
+        (window.generatedQuestions || []).forEach((q, idx) => {
+            const cb = document.getElementById('quizQ_' + idx);
+            if (cb && cb.checked) {
+                const c = Object.assign({}, q);
+                delete c._idx;
+                selected.push(c);
+            }
+        });
+        questionsJson = selected.length ? JSON.stringify(selected) : '';
+    }
+
+    const fd = new FormData();
+    fd.append('title', title);
+    fd.append('course_id', courseId);
+    fd.append('kp_ids', kpIds);
+    fd.append('task_type', taskType);
+    fd.append('description', document.getElementById('taskDesc').value.trim());
+    fd.append('deadline', document.getElementById('taskDeadline').value);
+    fd.append('grading_mode', document.getElementById('taskGradingMode').value);
+    fd.append('questions_json', questionsJson);
+    fd.append('is_published', publish ? '1' : '');
+    const file = document.getElementById('taskAttachmentFile').files[0];
+    if (file) fd.append('attachment', file);
+
+    const url = editingTaskId ? ('/task/' + editingTaskId + '/edit/') : ('/class/' + taskRoomId + '/task/create/');
+    fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: fd
+    })
+    .then(res => res.json())
+    .then(r => {
+        if (r.ok) {
+            showOpMsg(editingTaskId ? (publish ? '已保存并重新发布' : '修改已保存') : (publish ? '任务发布成功！' : '草稿已保存'), false);
+            closeTaskPopup();
+            if (document.getElementById('historyTaskOverlay').classList.contains('show')) loadHistoryTaskList();
+            if (document.getElementById('taskManageOverlay').classList.contains('show')) loadTaskManageList();
+        } else {
+            showOpMsg(r.error || '操作失败', true);
+        }
+    })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+// ===== 编辑历史任务（回填表单）=====
+function openTaskEdit(taskId) {
+    fetch('/task/' + taskId + '/')
+    .then(res => res.json())
+    .then(r => {
+        const t = r.task;
+        if (!t) { showOpMsg('任务不存在', true); return; }
+        editingTaskId = taskId;
+        document.getElementById('taskPopupTitle').textContent = '✏️ 编辑任务';
+        document.getElementById('taskSaveBtn').textContent = '💾 保存修改';
+        document.getElementById('taskPublishBtn').textContent = '✅ 保存并重新发布';
+        document.getElementById('taskClassSelect').disabled = true;
+        document.getElementById('taskTitle').value = t.title || '';
+        document.getElementById('taskDesc').value = t.description || '';
+        document.getElementById('taskDeadline').value = t.deadline ? t.deadline.replace(' ', 'T') : '';
+        document.getElementById('taskTypeSelect').value = t.task_type || 'quiz';
+        document.getElementById('taskGradingMode').value = t.grading_mode || 'ai';
+        document.getElementById('taskAttachmentName').textContent = t.attachment_name ? ('原附件：' + t.attachment_name + '（可重新选择覆盖）') : '';
+        document.getElementById('taskAttachmentFile').value = '';
+        document.getElementById('taskKpArea').style.display = 'none';
+        document.getElementById('taskKpBody').innerHTML = '';
+        document.getElementById('taskKpCount').textContent = '0';
+        document.getElementById('taskQuizPreview').innerHTML = '';
+        document.getElementById('taskQuizStatus').textContent = '';
+        window.generatedQuestions = [];
+        onTaskTypeChange();
+        loadTaskClassOptions(t.classroom_id);
+        fillTaskCourse(t);
+        document.getElementById('taskPopupOverlay').classList.add('show');
+    })
+    .catch(() => showOpMsg('加载任务失败', true));
+}
+
+function fillTaskCourse(t) {
+    const sel = document.getElementById('taskCourseSelect');
+    sel.innerHTML = '<option value="">加载中...</option>';
+    fetch('/course/my/')
+    .then(res => res.json())
+    .then(r => {
+        sel.innerHTML = '<option value="">-- 请选择课程 --</option>';
+        (r.courses || []).forEach(c => {
+            sel.innerHTML += `<option value="${c.neo4j_id}">${c.name}</option>`;
+        });
+        sel.value = t.course_id || '';
+        onTaskCourseChange(function () {
+            // 回填知识点勾选
+            const kpIds = (t.kp_ids || '').split(',').map(s => s.trim()).filter(Boolean);
+            document.querySelectorAll('#taskKpBody input[type=checkbox]').forEach(cb => {
+                cb.checked = kpIds.length === 0 || kpIds.indexOf(cb.value) >= 0;
+            });
+            updateTaskKpCount();
+            // 回填测验试题
+            if (t.task_type === 'quiz' && (t.questions || []).length) {
+                window.generatedQuestions = t.questions.map((q, idx) => Object.assign({}, q, { _idx: idx }));
+                renderQuizPreview();
+            }
+        });
+    })
+    .catch(() => { sel.innerHTML = '<option value="">加载失败</option>'; });
+}
+
+// ===== 任务与提交面板 =====
+function openTaskManage() {
+    document.getElementById('taskManageOverlay').classList.add('show');
+    loadTaskClassOptions(null);
+    loadTaskManageList();
+}
+
+function closeTaskManage() {
+    document.getElementById('taskManageOverlay').classList.remove('show');
+}
+
+// ===== 历史任务面板（发布任务内：查看 / 筛选 / 修改并重新发布）=====
+function openHistoryTask() {
+    document.getElementById('historyTaskOverlay').classList.add('show');
+    loadHistoryClassOptions();
+    loadHistoryTaskList();
+}
+
+function closeHistoryTask() {
+    document.getElementById('historyTaskOverlay').classList.remove('show');
+}
+
+function loadHistoryClassOptions() {
+    const sel = document.getElementById('historyClassSelect');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">加载中...</option>';
+    fetch('/class/my/')
+    .then(res => res.json())
+    .then(r => {
+        const rooms = r.classrooms || [];
+        // 首项为「请选择班级」占位，不自动选中第一个班级，需教师手动选择
+        sel.innerHTML = '<option value="">请选择班级</option>';
+        rooms.forEach(c => { sel.innerHTML += `<option value="${c.id}">${c.name}（${c.code}）</option>`; });
+    });
+}
+
+function loadHistoryTaskList() {
+    const roomId = document.getElementById('historyClassSelect').value;
+    const el = document.getElementById('historyTaskList');
+    if (!roomId) { el.innerHTML = '<div style="color:var(--text-muted);padding:1rem;text-align:center;">请先选择班级</div>'; return; }
+    const q = document.getElementById('historyFilterQ').value.trim();
+    const from = document.getElementById('historyFilterFrom').value;
+    const to = document.getElementById('historyFilterTo').value;
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (from) params.set('date_from', from);
+    if (to) params.set('date_to', to);
+    const qs = params.toString();
+    el.innerHTML = '<div style="color:var(--text-muted);">加载中...</div>';
+    fetch('/class/' + roomId + '/task/list/' + (qs ? '?' + qs : ''))
+    .then(res => res.json())
+    .then(r => {
+        const tasks = r.tasks || [];
+        if (!tasks.length) { el.innerHTML = '<div style="color:var(--text-muted);padding:1rem;text-align:center;">没有符合条件的任务</div>'; return; }
+        let html = '';
+        tasks.forEach(t => {
+            html += `<div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.6rem;margin-bottom:0.5rem;background:var(--bg-card);">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                    <span style="font-weight:600;font-size:0.9rem;">${esc(t.title)}
+                        <span class="id-badge" style="font-size:0.7rem;">${esc(t.task_type_display)}</span>
+                        ${t.is_published ? '<span style="font-size:0.7rem;color:var(--accent-green);">✅已发布</span>' : '<span style="font-size:0.7rem;color:var(--text-muted);">🕓草稿</span>'}
+                    </span>
+                    <span style="font-size:0.78rem;color:var(--text-muted);">${t.published_at ? '发布于 ' + esc(t.published_at) + ' · ' : ''}${esc(t.course_name)} · 提交 ${t.submission_count} · ${t.deadline ? '截止 ' + esc(t.deadline) : '无截止'}</span>
+                    <span style="display:flex;gap:4px;flex-wrap:wrap;">
+                        <a class="btn-inline btn-inline-yes" style="font-size:0.7rem;text-decoration:none;" href="/task/${t.id}/page/?mode=teacher">👁 详情</a>
+                        <button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="openTaskEdit(${t.id})">✏️ 编辑 / 重新发布</button>
+                        <button class="btn-inline btn-inline-no" style="font-size:0.7rem;" onclick="taskAction(${t.id},'delete')">🗑 删除</button>
+                    </span>
+                </div>
+            </div>`;
+        });
+        el.innerHTML = html;
+    })
+    .catch(() => { el.innerHTML = '<div style="color:var(--accent-red);">加载失败</div>'; });
+}
+
+function resetHistoryFilter() {
+    document.getElementById('historyFilterQ').value = '';
+    document.getElementById('historyFilterFrom').value = '';
+    document.getElementById('historyFilterTo').value = '';
+    loadHistoryTaskList();
+}
+
+function loadTaskManageList() {
+    const roomId = document.getElementById('taskManageClassSelect').value;
+    const el = document.getElementById('taskManageList');
+    if (!roomId) { el.innerHTML = '<div style="color:var(--text-muted);padding:1rem;text-align:center;">请先选择班级</div>'; return; }
+    el.innerHTML = '<div style="color:var(--text-muted);">加载中...</div>';
+    fetch('/class/' + roomId + '/task/list/')
+    .then(res => res.json())
+    .then(r => {
+        const tasks = r.tasks || [];
+        if (!tasks.length) { el.innerHTML = '<div style="color:var(--text-muted);padding:1rem;text-align:center;">该班级还没有任务</div>'; return; }
+        let html = '';
+        tasks.forEach(t => {
+            html += `<div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.6rem;margin-bottom:0.5rem;background:var(--bg-card);">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                    <span style="font-weight:600;font-size:0.9rem;">${esc(t.title)}
+                        <span class="id-badge" style="font-size:0.7rem;">${esc(t.task_type_display)}</span>
+                        ${t.is_published ? '<span style="font-size:0.7rem;color:var(--accent-green);">✅已发布</span>' : '<span style="font-size:0.7rem;color:var(--text-muted);">🕓草稿</span>'}
+                        ${t.answer_published ? '<span style="font-size:0.7rem;color:var(--accent-cyan);">🔑已发答案</span>' : ''}
+                    </span>
+                    <span style="font-size:0.78rem;color:var(--text-muted);">${esc(t.course_name)} · 提交 ${t.submission_count} · ${t.deadline ? '截止 ' + esc(t.deadline) : '无截止'}</span>
+                    <span style="display:flex;gap:4px;flex-wrap:wrap;">
+                        <a class="btn-inline btn-inline-yes" style="font-size:0.7rem;text-decoration:none;" href="/task/${t.id}/page/?mode=teacher">👁 详情</a>
+                        ${!t.is_published ? `<button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="taskAction(${t.id},'publish')">🚀 发布</button>` : ''}
+                        <button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="taskAction(${t.id},'publish_answer')">🔑 发布答案</button>
+                        <button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="toggleTaskSubmissions(${t.id})">📊 提交情况</button>
+                        <button class="btn-inline btn-inline-no" style="font-size:0.7rem;" onclick="taskAction(${t.id},'delete')">🗑 删除</button>
+                    </span>
+                </div>
+                <div id="taskSubs-${t.id}" style="display:none;margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid var(--border);"></div>
+            </div>`;
+        });
+        el.innerHTML = html;
+    })
+    .catch(() => { el.innerHTML = '<div style="color:var(--accent-red);">加载失败</div>'; });
+}
+
+function toggleTaskSubmissions(taskId) {
+    const el = document.getElementById('taskSubs-' + taskId);
+    if (el.style.display === 'block') { el.style.display = 'none'; return; }
+    renderTaskSubmissions(taskId);
+}
+
+function renderTaskSubmissions(taskId) {
+    const el = document.getElementById('taskSubs-' + taskId);
+    el.style.display = 'block';
+    el.innerHTML = '<div style="color:var(--text-muted);">加载中...</div>';
+    fetch('/task/' + taskId + '/submissions/')
+    .then(res => res.json())
+    .then(r => {
+        const submitted = r.submitted || [];
+        const unsubmitted = r.unsubmitted || [];
+        let html = `<div style="font-size:0.78rem;margin-bottom:6px;"><b>已提交 ${submitted.length}</b> 人 · 未提交 ${unsubmitted.length} 人</div>`;
+        submitted.forEach(s => {
+            const gradeBy = s.graded_by === 'ai' ? 'AI' : (s.graded_by === 'teacher' ? '手动' : (s.graded_by === 'auto' ? '自动' : ''));
+            html += `<div style="border:1px solid var(--border);border-radius:4px;padding:0.4rem;margin-bottom:0.4rem;background:rgba(0,0,0,0.03);">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;font-size:0.8rem;">
+                    <span>👤 ${esc(s.student)} <span style="color:var(--text-muted);font-size:0.7rem;">${esc(s.submitted_at || '')}</span></span>
+                    <span style="font-size:0.78rem;">${s.graded ? '✅ ' + (s.score === null ? '' : s.score + '分') : '⏳ 待批改'} ${gradeBy ? '<span style="color:var(--text-muted);font-size:0.7rem;">(' + gradeBy + ')</span>' : ''}</span>
+                </div>
+                ${s.attachment ? `<div style="font-size:0.75rem;"><a href="${esc(s.attachment)}" target="_blank">📎 下载作答附件</a></div>` : ''}
+                ${s.feedback ? `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">💬 ${esc(s.feedback)}</div>` : ''}
+                <div style="display:flex;gap:6px;margin-top:4px;align-items:center;flex-wrap:wrap;">
+                    <button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="gradeAI(${taskId}, ${s.student_id})">🤖 AI 批改</button>
+                    <input type="number" id="gscore-${s.student_id}" placeholder="分数" step="0.5" class="form-control input-doodle" style="width:70px;" value="${s.score === null ? '' : s.score}">
+                    <input type="text" id="gfb-${s.student_id}" placeholder="评语" class="form-control input-doodle" style="width:160px;">
+                    <button class="btn-inline btn-inline-yes" style="font-size:0.7rem;" onclick="gradeManual(${taskId}, ${s.student_id})">✍️ 保存评分</button>
+                </div>
+            </div>`;
+        });
+        if (unsubmitted.length) {
+            html += `<div style="font-size:0.78rem;color:var(--text-muted);">未提交：${unsubmitted.map(u => esc(u.student)).join('、')}</div>`;
+        }
+        el.innerHTML = html;
+    })
+    .catch(() => { el.innerHTML = '<div style="color:var(--accent-red);">加载失败</div>'; });
+}
+
+function taskAction(taskId, action) {
+    if (action === 'delete' && !confirm('确认删除该任务？学生提交也会一并删除。')) return;
+    fetch('/task/' + taskId + '/' + action + '/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') }
+    })
+    .then(res => res.json())
+    .then(r => {
+        if (r.ok) {
+            showOpMsg('操作成功', false);
+            if (document.getElementById('historyTaskOverlay').classList.contains('show')) loadHistoryTaskList();
+            if (document.getElementById('taskManageOverlay').classList.contains('show')) loadTaskManageList();
+        }
+        else showOpMsg(r.error || '操作失败', true);
+    })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+function gradeAI(taskId, studentId) {
+    fetch('/task/' + taskId + '/grade_ai/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ student_id: studentId })
+    })
+    .then(res => res.json())
+    .then(r => {
+        if (r.ok) { showOpMsg('AI 批改完成', false); renderTaskSubmissions(taskId); }
+        else showOpMsg(r.error || '批改失败', true);
+    })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+function gradeManual(taskId, studentId) {
+    const score = document.getElementById('gscore-' + studentId).value.trim();
+    const feedback = document.getElementById('gfb-' + studentId).value.trim();
+    if (!score) { showOpMsg('请输入分数', true); return; }
+    fetch('/task/' + taskId + '/grade_manual/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ student_id: studentId, score: score, feedback: feedback })
+    })
+    .then(res => res.json())
+    .then(r => {
+        if (r.ok) { showOpMsg('评分已保存', false); renderTaskSubmissions(taskId); }
+        else showOpMsg(r.error || '保存失败', true);
+    })
+    .catch(err => showOpMsg('请求失败: ' + err.message, true));
+}
+
+// 点击遮罩关闭
+document.getElementById('taskPopupOverlay').addEventListener('click', function (e) {
+    if (e.target === this) closeTaskPopup();
+});
+document.getElementById('taskManageOverlay').addEventListener('click', function (e) {
+    if (e.target === this) closeTaskManage();
+});
+document.getElementById('historyTaskOverlay').addEventListener('click', function (e) {
+    if (e.target === this) closeHistoryTask();
+});
+
+
+
+window.onload = function() {
+    loadCourses();
+    loadCoursesList();
+    loadTeacherClasses();
+    // 视频播放器点击背景关闭
+    const tvOverlay = document.getElementById('teacherVideoOverlay');
+    if (tvOverlay) {
+        tvOverlay.addEventListener('click', function(e) {
+            if (e.target === this) closeTeacherVideo();
+        });
+    }
+    const tvListOverlay = document.getElementById('teacherVideosOverlay');
+    if (tvListOverlay) {
+        tvListOverlay.addEventListener('click', function(e) {
+            if (e.target === this) closeTeacherVideos();
+        });
+    }
+};
+
+// 工作台视图切换：切回图谱时触发 echarts resize
+document.addEventListener('view-switched', function(e) {
+    if (e.detail.viewId === 'view-graph-manage' && chart) {
+        setTimeout(function() { chart.resize(); }, 80);
+    }
+});
+</script>
+{% endblock %}

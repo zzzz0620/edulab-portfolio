@@ -1,0 +1,4 @@
+# Optional scanned PDF support; requires Poppler and Tesseract system tools too.
+-r requirements.txt
+pdf2image>=1.17,<2
+pytesseract>=0.3.13,<1

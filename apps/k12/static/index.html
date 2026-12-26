@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K12 AI 通识课教学助手</title>
+<style>
+:root{--bg:#eef4fb;--accent:#2563eb;--card:#ffffff;--text:#1f2937;--soft:#eef7ff;--line:#e5eaf2}
+*{box-sizing:border-box;margin:0}
+body{font-family:'PingFang SC','Microsoft YaHei',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:15px;min-height:100vh;transition:background .4s,color .4s}
+body.fs-large{font-size:19px}
+.wrap{max-width:1020px;margin:0 auto;padding:16px}
+
+/* 顶部 */
+header{background:linear-gradient(135deg,var(--accent),var(--accent) 60%,#0ea5e9);color:#fff;
+  border-radius:20px;padding:20px 26px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.12)}
+header h1{font-size:22px;letter-spacing:.5px}
+.hdr-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{font-size:12px;background:rgba(255,255,255,.2);padding:5px 12px;border-radius:999px}
+.voice-toggle{display:flex;align-items:center;gap:6px;font-size:13px;background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px;cursor:pointer}
+
+/* 学段卡片 */
+.stage-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+.stage-card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px;cursor:pointer;transition:.2s;box-shadow:0 2px 8px rgba(0,0,0,.03)}
+.stage-card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.08)}
+.stage-card.active{border-color:var(--accent);background:var(--soft);box-shadow:0 4px 16px rgba(0,0,0,.08)}
+.stage-card .ic{font-size:26px}
+.stage-card h3{font-size:15px;margin-top:6px}
+.stage-card p{font-size:12px;color:var(--text);opacity:.7;margin-top:4px}
+
+/* 页签 */
+.tabs{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
+.tab{padding:9px 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);cursor:pointer;font-size:14px;transition:.15s}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:none;box-shadow:0 4px 16px rgba(0,0,0,.05)}
+.panel.active{display:block;animation:fade .25s}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+h2{font-size:17px;margin-bottom:12px}
+input[type=text],select,textarea{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;background:#fff}
+button{padding:10px 16px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-size:14px;cursor:pointer;transition:.15s}
+button:hover{filter:brightness(1.08)}
+button.sec{background:#eef2f7;color:var(--text)}
+button:disabled{background:#cbd5e1;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* 对话 */
+.chatbox{display:flex;flex-direction:column;height:440px;overflow-y:auto;background:#fafcff;border:1px solid var(--line);border-radius:14px;padding:16px}
+.msg{max-width:82%;padding:11px 15px;border-radius:16px;font-size:14px;line-height:1.7;white-space:pre-wrap;margin:6px 0;position:relative}
+.msg.ai{background:var(--soft);border-top-left-radius:4px;align-self:flex-start}
+.msg.me{background:#e7f5ef;border-top-right-radius:4px;align-self:flex-end}
+.twho{font-size:12px;font-weight:700;margin-bottom:4px}
+.twho .ico{margin-right:4px}
+.speak{position:absolute;top:8px;right:8px;background:#fff;border:1px solid var(--line);color:var(--accent);
+  border-radius:999px;padding:2px 8px;font-size:11px;cursor:pointer;display:none}
+.msg.ai:hover .speak{display:block}
+
+/* 导学 */
+.mod-list{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.mod-list button{background:#eef2f7;color:var(--text);font-size:13px;padding:7px 12px;border-radius:10px}
+.mod-list button.active{background:var(--accent);color:#fff}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:12px}
+.bookbtn{display:inline-block;background:#fff;color:var(--accent);border:1.5px solid var(--accent);border-radius:10px;padding:8px 13px;font-size:13px;margin:5px 6px 0 0;text-decoration:none;font-weight:600;cursor:pointer}
+.plan-head{font-weight:600;font-size:15px;color:var(--accent);margin-bottom:6px}
+.plan-head span{font-weight:500;color:#475569;margin-left:14px;font-size:13px}
+.plan-tags{margin:2px 0 8px}
+.plan-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.diff{display:inline-block;font-size:11px;color:#fff;background:var(--accent);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+.gdif{display:inline-block;background:#fff;color:var(--accent);border:1px solid var(--accent);border-radius:10px;padding:5px 12px;margin:0 4px;cursor:pointer;font-size:13px}
+.gdif.on{background:var(--accent);color:#fff}
+.plan-strip{background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:14px 18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.05);font-size:14px;line-height:2.0}
+.plan-strip b{color:var(--accent)}
+.plan-strip .tag{display:inline-block;background:var(--soft);color:var(--accent);border-radius:8px;padding:2px 9px;margin:0 3px;font-size:13px}
+.plan-strip .pbtn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:7px 14px;margin:4px 6px 0 0;cursor:pointer;font-size:13px}
+.plan-strip .pbtn.ghost{background:#fff;color:var(--accent);border:1px solid var(--accent)}
+.project{background:linear-gradient(135deg,var(--soft),#fff);border:1px dashed var(--accent);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:14px;line-height:1.8}
+.project b{color:var(--accent)}
+#codeArea{width:100%;height:280px;font-family:Consolas,Menlo,monospace;font-size:14px;padding:12px;border:1px solid #d7e3f1;border-radius:12px;background:#0f172a;color:#e2e8f0;resize:vertical;box-sizing:border-box;white-space:pre;overflow:auto}
+.console{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px;margin-top:8px;font-family:Consolas,Menlo,monospace;font-size:13px;white-space:pre-wrap;overflow:auto;min-height:60px}
+.console .c-head{color:#7dd3fc;font-weight:600;margin-bottom:4px}
+.console .c-head.err{color:#fca5a5}
+.console pre{margin:0;white-space:pre-wrap}
+.console pre.err{color:#fca5a5}
+.cbtn{display:block;width:100%;text-align:center;box-sizing:border-box;background:var(--accent);color:#fff!important;border:0;border-radius:12px;padding:13px 18px;font-size:16px;font-weight:700;margin:8px 0 10px;box-shadow:0 4px 14px rgba(0,0,0,.15);text-decoration:none}
+.linkrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.linkrow a{display:inline-flex;align-items:center;gap:5px;background:#fff;color:var(--accent);border:1px solid #cfe1ff;border-radius:10px;
+  padding:9px 15px;font-size:14px;text-decoration:none;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+
+/* 练习 */
+.quiz-opt{display:block;margin:8px 0;padding:11px 14px;border:2px solid var(--line);border-radius:12px;cursor:pointer;font-size:14px}
+.quiz-opt:hover{background:#f7f9fc}
+.quiz-opt.sel{border-color:var(--accent);background:var(--soft)}
+.hint{font-size:12px;color:var(--text);opacity:.65;margin-top:6px}
+.rec{background:#f8fafc;border-left:4px solid var(--accent);border-radius:10px;padding:11px;margin:8px 0;font-size:14px}
+.stars{color:#f59e0b;font-size:20px}
+.pill{background:#e0e7ff;color:#3730a3;border-radius:999px;padding:3px 10px;font-size:13px;margin:3px}
+.badge-tag{background:#ffedd5;color:#c2410c;border-radius:999px;padding:2px 8px;font-size:12px;margin:2px}
+.bar{height:8px;background:#eef2f7;border-radius:99px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,var(--accent));border-radius:99px}
+.prog{height:10px;background:#eef2f7;border-radius:99px;overflow:hidden;margin-top:4px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,var(--accent));border-radius:99px;transition:width .3s}
+.mini{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:.5px;margin-bottom:2px}
+.preview{max-width:100%;border-radius:14px;margin-top:10px}
+.empty{color:var(--text);opacity:.6;font-size:14px;text-align:center;padding:26px}
+input[type=file]{font-size:13px}
+@media(max-width:680px){.stage-row{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>🤖 K12 AI 通识课教学助手</h1>
+    <div style="font-size:13px;margin-top:4px;opacity:.92">7×24 在线 AI 教师 · 六种多模态 · 个性化学习</div></div>
+  <div class="hdr-right">
+    <div class="badge" id="llmTag">检测模型通道…</div>
+    <div class="voice-toggle" id="voiceToggle" onclick="toggleVoice()">🔊 语音 <span id="vOn"></span></div>
+  </div>
+</header>
+
+<div class="stage-row" id="stageRow"></div>
+<div class="plan-strip" id="textbookRow" style="padding:10px 16px;line-height:1.8">📖 正在加载可选教材…</div>
+<div class="plan-strip" id="planStrip">📋 正在匹配你的学段学习计划…</div>
+
+<div class="tabs" id="tabs">
+  <div class="tab" data-t="chat">💬 对话问答</div>
+  <div class="tab" data-t="guide">🧭 导学课堂</div>
+  <div class="tab" data-t="play">🎮 游戏练习</div>
+  <div class="tab" data-t="code">💻 编程实践</div>
+  <div class="tab" data-t="image">🖼️ 识图讲解</div>
+  <div class="tab" data-t="me">📊 我的学习</div>
+</div>
+
+<div class="panel" id="panel-chat">
+  <h2>与四老师对话（导学 / 伴学 / 诊断 / 实践 自动调度）</h2>
+  <div class="chatbox" id="chatbox">
+    <div class="msg ai"><div class="twho"><span class="ico">🧭</span>导学老师</div>你好呀！我是你的 AI 通识课老师。先在上方选择你的学段，然后问我任何问题，比如：“什么是神经网络”“机器学习是什么”，或直接说“开始学习”“给我出道题”“带我编程实践”。</div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <input type="text" id="chatIn" placeholder="输入你的问题，回车发送…" onkeydown="if(event.key==='Enter')sendChat()">
+    <button onclick="sendChat()">发送</button>
+  </div>
+</div>
+
+<div class="panel" id="panel-guide">
+  <div class="row" style="margin-bottom:6px"><h2 id="stageLabel" style="flex:1">选择章节，由导学老师讲解并一键生成教学材料</h2><button onclick="nextGuide()">🎯 主动导学：接下来学什么</button></div>
+  <div class="mod-list" id="modList"></div>
+  <div id="guideOut"></div>
+</div>
+
+<div class="panel" id="panel-play">
+  <h2>游戏化练习 · 闯关批改</h2>
+  <div class="row" style="margin-bottom:8px">
+    <span class="hint" style="margin-right:4px">难度：</span>
+    <span class="gdif on" data-d="1" onclick="setDiff(1,this)">轻松</span>
+    <span class="gdif" data-d="2" onclick="setDiff(2,this)">标准</span>
+    <span class="gdif" data-d="3" onclick="setDiff(3,this)">挑战</span>
+    <button onclick="startGame()" style="margin-left:10px">🎮 开始闯关</button>
+  </div>
+  <div class="row" style="margin-bottom:4px"><span class="hint">答对越多、星越多；错题会进错题本并为你降难度。</span></div>
+  <div id="playOut"></div>
+</div>
+
+<div class="panel" id="panel-code">
+  <h2>💻 在线编程环境 · 预置框架 + 交互式运行调试</h2>
+  <div class="row" style="margin-bottom:8px">
+    <span class="hint" id="codeTask">先在「导学课堂」选择一个章节，这里会给出配套的编程任务和预置代码框架。</span>
+  </div>
+  <div id="codeProject" class="project" style="display:none"></div>
+  <textarea id="codeArea" spellcheck="false"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button onclick="runCode()">▶ 运行代码</button>
+    <button onclick="resetCode()">🔄 重置框架</button>
+    <button class="speak" onclick="speak(document.getElementById('codeTask').textContent)">🔊 读任务</button>
+  </div>
+  <div id="codeOut"></div>
+</div>
+
+<div class="panel" id="panel-image">
+  <h2>识图讲解：上传一张图片 + 提问题，AI 按学段解读</h2>
+  <div class="row"><input type="file" id="imgFile" accept="image/*" style="margin-right:8px">
+    <input type="text" id="imgQ" placeholder="问AI：这是什么图？/ 图里有什么AI知识点？" style="flex:1;padding:6px 10px;border:1px solid #ddd;border-radius:6px;margin-right:8px">
+    <button onclick="explainImage()">讲解这张图</button></div>
+  <div id="imgOut"></div>
+</div>
+
+<div class="panel" id="panel-me">
+  <h2>个性化学习报告与推荐</h2>
+  <div id="meOut"></div>
+  <button onclick="loadMe(true)">刷新</button>
+</div>
+
+</div>
+
+<script>
+let uid=localStorage.getItem('ai_tutor_uid')||('u'+Math.random().toString(36).slice(2,8));
+localStorage.setItem('ai_tutor_uid',uid);
+let stage='L2', modules=[], stagesInfo={};
+let textbookOrder=null, currentTextbook='aicheng';
+const STAGE_NAME={L1:'小学低年级',L2:'小学高年级',L3:'初中',L4:'高中'};
+const STAGE_ORDER={
+ L1:['what_is_ai','how_machine_learns','programming','data_and_features','ai_ethics','nlp','computer_vision','sorting_algorithm','generative_ai','neural_network'],
+ L2:['what_is_ai','how_machine_learns','data_and_features','programming','computer_vision','nlp','sorting_algorithm','generative_ai','ai_ethics','neural_network'],
+ L3:['what_is_ai','data_and_features','sorting_algorithm','programming','how_machine_learns','nlp','computer_vision','neural_network','generative_ai','ai_ethics'],
+ L4:['neural_network','generative_ai','sorting_algorithm','computer_vision','nlp','how_machine_learns','data_and_features','programming','what_is_ai','ai_ethics']
+};
+let vFlag=localStorage.getItem('ai_tutor_voice')!=='0';
+document.getElementById('vOn').textContent=vFlag?'开':'关';
+
+// 语音（浏览器 TTS，低龄友好，无需服务器）
+function speak(text){
+  if(!vFlag)return;
+  if(!('speechSynthesis' in window))return;
+  try{
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='zh-CN';u.rate=0.95;u.pitch=1.05;
+    const vs=window.speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('zh'));
+    if(vs.length)u.voice=vs[0];
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+function toggleVoice(){
+  vFlag=!vFlag;
+  document.getElementById('vOn').textContent=vFlag?'开':'关';
+  localStorage.setItem('ai_tutor_voice',vFlag?'1':'0');
+}
+
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return r.json();}
+// 分步进度提示：慢操作逐条展示"正在检索→生成→校验"，避免转圈像卡死（P1-8）
+function stepLoading(elId,steps){
+  const el=document.getElementById(elId);if(!el)return()=>{};
+  let i=0;el.innerHTML=`<div class="empty">⏳ ${steps[0]}</div>`;
+  const iv=setInterval(()=>{i++;if(i<steps.length)el.innerHTML=`<div class="empty">⏳ ${steps[i]}</div>`;},900);
+  return ()=>{clearInterval(iv);};
+}
+
+// 教材选择入口（赛题明文“学生可选择…或教材”）
+async function loadTextbooks(){
+  const r=await api('/api/textbooks');
+  const tbs=r.textbooks||[];
+  document.getElementById('textbookRow').innerHTML=
+    '<b style="color:var(--accent)">📖 选择教材：</b>'+tbs.map(t=>`<span class="gdif${t.id===currentTextbook?' on':''}" data-id="${t.id}" onclick="pickTextbook('${t.id}')">${t.name}</span>`).join('')+
+    `<span style="font-size:12px;color:#64748b;margin-left:8px">（章节顺序按所选教材课纲重排）</span>`;
+}
+async function pickTextbook(id){
+  currentTextbook=id;
+  const r=await api('/api/select_textbook',{user_id:uid,textbook_id:id});
+  if(r.stage_order)textbookOrder=r.stage_order;
+  document.querySelectorAll('#textbookRow .gdif').forEach(e=>e.classList.toggle('on',e.dataset.id===id));
+  loadModules();
+}
+// 学段渲染（含主题差异化）
+async function loadStages(){
+  const s=await api('/api/stages');stagesInfo=s.stages;
+  document.getElementById('stageRow').innerHTML=Object.entries(s.stages).map(([k,v])=>{
+    const th=v.theme||{accent:'#2563eb',emoji:'🎓'};
+    return `<div class="stage-card${k===stage?' active':''}" data-k="${k}" onclick="pickStage('${k}')">
+      <div class="ic">${th.emoji||'🎓'}</div><h3>${v.name}</h3><p>${v.grades}</p></div>`;}).join('');
+}
+async function pickStage(k){
+  stage=k;
+  document.querySelectorAll('.stage-card').forEach(e=>e.classList.toggle('active',e.dataset.k===k));
+  applyTheme(k);
+  await api('/api/select_stage',{user_id:uid,stage:k});
+  const def=(stagesInfo[k]&&stagesInfo[k].default_tab)||'guide';
+  switchTab(def);
+  loadModules();
+  loadPlan();
+  updateTabs();
+  const m=await api('/api/chat',{user_id:uid,message:'介绍一下AI通识课',stage:k});
+  addMsg('ai',((stagesInfo[k]&&stagesInfo[k].welcome)||'')+'\n\n'+m.content,m.teacher_info,true);
+}
+function applyTheme(k){
+  const th=(stagesInfo[k]&&stagesInfo[k].theme)||{bg:'#eef4fb',accent:'#2563eb',card:'#fff',text:'#1f2937',soft:'#eef7ff',font_size:'normal'};
+  const r=document.documentElement.style;
+  r.setProperty('--bg',th.bg);r.setProperty('--accent',th.accent);
+  r.setProperty('--card',th.card);r.setProperty('--text',th.text);r.setProperty('--soft',th.soft||'#eef7ff');
+  document.body.classList.toggle('fs-large',th.font_size==='large');
+}
+function switchTab(t){
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.t===t));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+t).classList.add('active');
+  if(t==='code')loadCode();
+}
+
+// 学习计划：按学段自动匹配内容侧重、交互方式、难度梯度
+function updateTabs(){
+  // 低龄（L1/L2）不提供编程实践；切换时若当前在 code 则回导学
+  const showCode=(stage==='L3'||stage==='L4');
+  const ct=document.querySelector('[data-t="code"]');
+  if(ct)ct.style.display=showCode?'':'none';
+  if(!showCode&&document.getElementById('panel-code').classList.contains('active'))switchTab('guide');
+}
+async function loadPlan(){
+  const r=await api('/api/learn_plan?stage='+stage+'&user_id='+uid);
+  const n=r.next||{};
+  const tags=(r.focus_tags||[]).map(x=>`<span class="tag">${x}</span>`).join('');
+  const actLabel=r.act_tab==='code'?'编程实践':'游戏练习';
+  const nextBtn=n.module_id?`<button class="pbtn" onclick="startPlanNext('${n.module_id}')">🎯 推荐先学：${n.title}</button>`:'';
+  document.getElementById('planStrip').innerHTML=
+    `<div class="plan-head">📋 学习计划 · 已自动匹配<span>学段：${r.stage_name}</span><span>难度梯度：${r.difficulty.range}（${r.difficulty.label}）</span></div>
+     <div class="plan-tags">学习侧重：${tags}　<span style="color:#64748b">${r.focus_desc}</span></div>
+     <div class="plan-acts">${nextBtn}<button class="pbtn ghost" onclick="switchTab('${r.act_tab}')">去${actLabel}</button></div>`;
+}
+function startPlanNext(mid){
+  const idx=modules.findIndex(x=>x.module_id===mid);
+  if(idx>=0){switchTab('guide');pickMod(idx);}
+}
+// 高中/初中：项目式学习任务
+const PROJECT_TASKS={
+ what_is_ai:`写一个“AI识别器”程序：输入一个物品，根据“是否自主判断”判断它是不是AI，并打印结论。`,
+ how_machine_learns:`写一个“让程序学规律”的小程序：按颜色/大小特征判断水果是苹果还是西瓜，体会“从例子找规律”。`,
+ data_and_features:`为5种水果各列2个特征，写代码存成列表，并统计每种特征的取值。`,
+ sorting_algorithm:`用你写的冒泡排序，把 [5,2,9,1,7] 从小到大排好，并打印每一轮的中间结果，观察数据怎么“冒泡”。`,
+ neural_network:`实现一个“单神经元分类器”：用 sigmoid 神经元给一组输入打分，输出>0.5判为A类，否则B类。`,
+ computer_vision:`把一张3×3的图用RGB数字表示，写代码找出其中“最亮”的区域（和最大的像素值）。`,
+ nlp:`对一句话做词频统计，输出出现次数最多的词，体会机器怎么“读”语言。`,
+ generative_ai:`写一个“提示词实验室”：写一个函数，接收主题并拼出一句给大模型的提示词。`,
+ ai_ethics:`列出3条AI使用规则，写一个函数判断“某做法是否合规”并打印结论。`,
+ programming:`完成“我的第一个AI程序”：一个会打招呼、能回答“你叫什么名字”的小程序。`
+};
+
+const DIFF_LABEL={L1:{r:'1~2',l:'入门'},L2:{r:'2~3',l:'基础'},L3:{r:'3~4',l:'进阶'},L4:{r:'4~5',l:'挑战'}};
+
+// 在线编程环境：各章节预置代码框架
+const CODE_FRAMEWORKS={
+ what_is_ai:`things=[{'名字':'扫地机器人','会自己判断':True},{'名字':'闹钟','会自己判断':False}]
+for t in things:
+    print(t['名字'],'->','AI' if t['会自己判断'] else '不是AI')`,
+ how_machine_learns:`# 给机器看例子，它就学会判断（机器学习=从例子找规律）
+cats=[{'耳朵':'尖','体型':'小'},{'耳朵':'圆','体型':'大'}]
+print('给机器看',len(cats),'个例子，它就开始学规律了')`,
+ data_and_features:`# 特征=用来区分的标志
+apple={'颜色':'红','大小':'小'}
+watermelon={'颜色':'绿','大小':'大'}
+print('苹果的特征：',apple)
+print('西瓜的特征：',watermelon)`,
+ sorting_algorithm:`def bubble_sort(arr):
+    n=len(arr)
+    for i in range(n):
+        for j in range(n-1-i):
+            if arr[j]>arr[j+1]:
+                arr[j],arr[j+1]=arr[j+1],arr[j]
+    return arr
+
+nums=[5,2,9,1,7]
+print('排序前：',nums)
+print('排序后：',bubble_sort(nums))`,
+ neural_network:`import math
+# 一个简单的神经元：加权求和 + 激活函数
+def neuron(x,w,b):
+    z=sum(xi*wi for xi,wi in zip(x,w))+b
+    return 1/(1+math.exp(-z))
+print('这个神经元输出：',neuron([1,0,1],[0.5,-0.2,0.8],0))`,
+ computer_vision:`# 图片=一个个像素数字（RGB）
+img=[[255,0,0],[0,255,0],[0,0,255]]
+for row in img:
+    print(row)`,
+ nlp:`# 词频统计：机器理解语言的起点
+from collections import Counter
+words='我 爱 学习 人工智能 学习'.split()
+print(Counter(words))`,
+ generative_ai:`# 给大模型写一段提示词
+prompt='请用一句话介绍什么是生成式AI'
+print('我的提示词：',prompt)`,
+ ai_ethics:`# AI 使用要遵守的规则
+rules=['不泄露隐私','不歧视','要透明']
+print('AI伦理原则：',rules)`,
+ programming:`# 你好，AI！试着改一下引号里的文字，再点运行
+print('你好，AI！')`
+};
+function loadCode(){
+  const m=modules.find(x=>x.module_id===curMod);
+  const task=document.getElementById('codeTask');
+  task.textContent= m?('章节「'+m.title+'」· 编程实践。读一读预置代码，改一改、运行看看！'):'先在「导学课堂」选择一个章节。';
+  const fw=CODE_FRAMEWORKS[curMod];
+  if(fw)document.getElementById('codeArea').value=fw;
+  const pj=document.getElementById('codeProject');
+  const showPj=PROJECT_TASKS[curMod]&&(stage==='L3'||stage==='L4');
+  if(pj){pj.style.display=showPj?'block':'none';pj.innerHTML=showPj?`<b>🧪 项目式学习任务</b><br>${PROJECT_TASKS[curMod]}`:'';}
+  if(stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice)speak(task.textContent);
+}
+async function runCode(){
+  const code=document.getElementById('codeArea').value;
+  document.getElementById('codeOut').innerHTML='<div class="console">⏳ 运行中…</div>';
+  const r=await api('/api/run_code',{code:code,lang:'python',module_id:curMod});
+  const esc=s=>String(s||'').replace(/</g,'&lt;');
+  document.getElementById('codeOut').innerHTML=
+    '<div class="console"><div class="c-head">输出</div><pre>'+(esc(r.output)||'（无输出）')+'</pre>'+
+    (r.error?'<div class="c-head err">错误 / 调试提示</div><pre class="err">'+esc(r.error)+'</pre>':'')+'</div>';
+  if(stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice){
+    if(r.exit_code===0)speak('程序运行成功');
+    else if(r.error)speak('程序有错误，看看下面的提示怎么改。');
+  }
+}
+function resetCode(){loadCode();}
+async function nextGuide(){
+  const r=await api('/api/next?stage='+stage+'&user_id='+uid);
+  const n=r.next;
+  if(!n){document.getElementById('guideOut').innerHTML='<div class="card"><div class="twho">🎯 主动导学</div>你已经学完本学段所有章节，太棒了！可以换个学段继续挑战。</div>';return;}
+  const idx=modules.findIndex(x=>x.module_id===n.module_id);
+  document.getElementById('guideOut').innerHTML=
+    '<div class="card"><div class="twho"><span class="ico">🎯</span>主动导学</div>建议你接着学「'+(n.icon||'📘')+' '+n.title+'」：'+n.summary+
+    '<br><button style="margin-top:8px" onclick="pickMod('+(idx>=0?idx:0)+')">开始这节课</button></div>';
+}
+
+// 对话
+async function sendChat(){
+  const v=document.getElementById('chatIn').value.trim();if(!v)return;
+  document.getElementById('chatIn').value='';addMsg('me',v);
+  const r=await api('/api/chat',{user_id:uid,message:v,stage});
+  addMsg('ai',r.content,r.teacher_info);
+  if(r.sources&&r.sources.length)addMsg('ai','📚 参考自：'+r.sources.join('、'));
+  if((stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice))speak(r.content);
+}
+function addMsg(who,text,teacher,autoSpeak){
+  const box=document.getElementById('chatbox');
+  const d=document.createElement('div');d.className='msg '+who;
+  if(who==='ai'&&teacher)d.innerHTML=`<div class="twho"><span class="ico">${teacher.icon}</span>${teacher.name}</div><button class="speak" onclick="speak(this.closest('.msg').textContent.replace(/^[^：\n]*/,'').trim())">🔊</button>`;
+  d.appendChild(document.createTextNode(text));box.appendChild(d);box.scrollTop=box.scrollHeight;
+  if(autoSpeak)speak(text);
+}
+
+// 导学
+async function loadModules(){
+  const r=await api('/api/modules?stage='+stage);
+  // 低龄（L1/L2）不提供编程实践章节
+  modules=r.modules.filter(m=>!((stage==='L1'||stage==='L2')&&m.module_id==='programming'));
+  // 优先按所选教材的课纲顺序，其次默认顺序
+  const ord=(textbookOrder&&textbookOrder.length)?textbookOrder:(STAGE_ORDER[stage]||[]);
+  const sorted=[...modules].sort((a,b)=>{const ia=ord.indexOf(a.module_id),ib=ord.indexOf(b.module_id);return (ia<0?99:ia)-(ib<0?99:ib);});
+  modules=sorted;
+  document.getElementById('stageLabel').textContent='当前学段：'+STAGE_NAME[stage]+' · 选择章节，由导学老师讲解并一键生成教学材料';
+  const dif=DIFF_LABEL[stage]||{l:'入门'};
+  document.getElementById('modList').innerHTML=modules.map((m,i)=>`<button data-i="${i}" class="${i===0?'active':''}" onclick="pickMod(${i})">${m.icon} ${m.title}<span class="diff">${dif.l}</span></button>`).join('');
+  pickMod(0);
+}
+let curMod=null;
+async function pickMod(i){
+  const m=modules[i];curMod=m.module_id;
+  document.querySelectorAll('#modList button').forEach((b,idx)=>b.classList.toggle('active',idx===i));
+  document.getElementById('guideOut').innerHTML='<div class="empty">导学老师正在为你准备这节课和配套材料…</div>';
+  const r=await api('/api/chat',{user_id:uid,message:'开始学习'+m.title,stage,module_id:m.module_id});
+  let links='';let primary='';
+  for(const k in (r.materials||{})){const mm=r.materials[k];const label={courseware:'互动课件',ppt:'PPT课件',word:'讲义',animation:'讲解动画',video:'教学视频',picture_book:'绘本'}[k]||k;
+    if(k==='courseware'){primary=`<a class="cbtn" href="/outputs/${mm.filename}" target="_blank">📚 打开本节课件 →</a>`;}
+    else links+=`<a href="/outputs/${mm.filename}" target="_blank">📥 ${label}</a>`;}
+  const bookCard = (stage==='L4')?'':`<div class="card" style="margin-top:10px"><div class="twho"><span class="ico">📚</span>按知识点生成绘本</div><div style="font-size:13px;color:var(--text);opacity:.7;margin:4px 0 8px">本课拆成了这几个知识点，选一个生成它的专属绘本：</div><div class="linkrow">${(modules[i].points||[]).map(pt=>`<button class="bookbtn" onclick="genBook('${pt.replace(/'/g,'')}')">📖 ${pt}</button>`).join('')||'<span class="hint">无知识点</span>'}</div></div>`;
+  document.getElementById('guideOut').innerHTML=
+    `<div class="card"><div class="twho"><span class="ico">🧭</span>导学老师</div>
+     <div style="font-size:14px;line-height:1.8">${r.content.replace(/\n/g,'<br>')}</div>
+     ${((stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice))?'<button style="margin-top:10px" onclick="speak(document.querySelector(\'#guideOut .card div[style*=\\\'line-height\\\']\').textContent)">🔊 读给我听</button>':''}
+     <div class="mats" style="margin-top:12px"><div style="font-size:13px;color:var(--text);opacity:.7;margin-bottom:6px">📦 配套学习材料（点击打开/下载）</div>${primary}<div class="linkrow">${links||'<span class="hint">生成中…</span>'}</div></div></div>${bookCard}<div id="assessWrap"></div>`;
+  if((stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice))speak(r.content);
+  renderAssess(curMod);
+  loadCode();
+}
+async function renderAssess(mid){
+  const w=document.getElementById('assessWrap');if(!w)return;
+  w.innerHTML='<div class="empty">正在读取你的掌握度评估…</div>';
+  const as=await api('/api/assessments?user_id='+uid);const row=(as.assessments||[]).find(a=>a.module_id===mid);
+  if(row&&row.pre!==undefined&&row.post!==undefined){
+    const gain=row.post-row.pre;
+    w.innerHTML=`<div class="card" style="margin-top:10px"><div class="twho"><span class="ico">📈</span>本章掌握度（前测 → 后测）</div>
+      <div style="margin-top:8px;font-size:14px">前测 ${row.pre}% → 后测 ${row.post}%　<b style="color:${gain>=0?'var(--ok)':'var(--warn)'}">${gain>=0?'+':''}${gain}% ${gain>=0?'📈':'📉'}</b></div>
+      <div class="bar" style="width:${row.post}%;margin-top:6px"><i></i></div>
+      <div style="font-size:12px;opacity:.7;margin-top:6px">${gain>=0?'学习闭环生效：学完本节你的掌握度提升了！':'建议回看讲解或再做一轮练习巩固。'}</div></div>`;
+    return;
+  }
+  w.innerHTML=`<div class="card" style="margin-top:10px"><div class="twho"><span class="ico">📋</span>章节掌握度评估（学习闭环）</div>
+    <div style="font-size:13px;opacity:.8;margin:6px 0 10px">进入本章先做一次<b>前测</b>摸底，学完后再做<b>后测</b>，直观看到掌握度提升。</div>
+    ${row&&row.pre!==undefined?'<div style="font-size:13px;margin-bottom:6px">前测已完成：'+row.pre+'%</div>':''}
+    <button onclick="startAssess('pre')">📋 ${row&&row.pre!==undefined?'重做前测':'开始前测摸底'}</button>
+    <button style="margin-left:8px" onclick="startAssess('post')">📈 ${row&&row.post!==undefined?'重做后测':'学完后测'}</button></div>`;
+}
+let assessQ=null,assessPhase=null;
+async function startAssess(phase){
+  const r=await api('/api/assessment',{user_id:uid,module_id:curMod,stage,phase,textbook_id:currentTextbook});
+  if(!r.ok){alert(r.error||'获取题目失败');return;}
+  assessQ=r;assessPhase=phase;
+  const opts=(r.options||[]).map((o,oi)=>`<label class="quiz-opt" onclick="setAssess(${oi},this)">${String.fromCharCode(65+oi)}. ${o}</label>`).join('');
+  document.getElementById('assessWrap').innerHTML=`<div class="card" style="margin-top:10px"><div class="twho">📋 ${phase==='pre'?'前测':'后测'}：${r.title}</div>
+    <b>${r.question}</b><div style="margin-top:8px">${opts}</div>
+    <button style="margin-top:10px" onclick="submitAssess()">✅ 提交</button></div>`;
+  if(stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice)speak((phase==='pre'?'前测':'后测')+'：'+r.question);
+}
+let assessAns=null;
+function setAssess(oi,el){document.querySelectorAll('#assessWrap .quiz-opt').forEach(e=>e.classList.remove('sel'));el.classList.add('sel');assessAns=oi;}
+async function submitAssess(){
+  if(assessAns===null){alert('请先选择一个答案');return;}
+  const r=await api('/api/assessment',{user_id:uid,module_id:curMod,stage,phase:assessPhase,answer:assessAns,textbook_id:currentTextbook});
+  if(!r.ok){alert('提交失败');return;}
+  const phaseLabel=assessPhase==='pre'?'前测':'后测';
+  document.getElementById('assessWrap').innerHTML=`<div class="card" style="margin-top:10px"><div class="twho">📋 ${phaseLabel}结果</div>
+    <div style="font-size:16px;font-weight:700;color:${r.correct?'var(--ok)':'var(--warn)'}">${r.correct?'答对，掌握度 100%':'答错，掌握度 0%（可回看讲解再测）'}</div>
+    ${r.gain!==null?`<div style="margin-top:6px">当前掌握度提升：前测 ${r.pre}% → 后测 ${r.post}% ${r.gain>=0?'📈':''}</div>`:''}
+    <button style="margin-top:10px" onclick="renderAssess(curMod)">↩ 返回评估</button></div>`;
+  assessAns=null;
+}
+async function genBook(pt){
+  const r=await api('/api/book',{user_id:uid,module_id:curMod,stage,point:pt,textbook_id:currentTextbook});
+  if(r&&r.url)window.open(r.url,'_blank');
+  else alert('绘本生成失败，请重试');
+}
+
+// 练习
+let game=null;let gameDiff=0;
+function setDiff(n,el){gameDiff=n;document.querySelectorAll('.gdif').forEach(e=>e.classList.toggle('on',e.dataset.d==String(n)));}
+async function startGame(){
+  if(!gameDiff)gameDiff=(stage==='L1'||stage==='L2')?1:((stage==='L3')?2:3);
+  const df=document.querySelector('.gdif[data-d="'+gameDiff+'"]');if(df){document.querySelectorAll('.gdif').forEach(e=>e.classList.remove('on'));df.classList.add('on');}
+  document.getElementById('playOut').innerHTML='<div class="empty">⏳ 正在检索知识点…</div>';
+  const diffWord=['','轻松','标准','挑战'][gameDiff]||'标准';
+  const done=stepLoading('playOut',['正在检索本章知识点…','正在按'+diffWord+'难度生成闯关题…','正在校验题目质量…']);
+  const r=await api('/api/chat',{user_id:uid,message:'考考我'+STAGE_NAME[stage]+'的'+diffWord+'难度的题',stage,module_id:curMod||undefined});
+  done();
+  if(r.game){game=r.game;renderGame();}
+  else document.getElementById('playOut').innerHTML=`<div class="empty">${r.content}</div>`;
+}
+let answers={};let sortOrders={};let timerId=null,timerLeft=0;
+function renderGame(){
+  const g=game;let h=`<div class="card"><div class="twho">📝 诊断老师</div><b>${g.title}</b> · 闯关地图（${g.levels.length}关）<span id="timer" style="float:right;font-weight:700;color:var(--warn)">⏱ ${(stage==='L3'||stage==='L4')?45:30}s</span></div>`;
+  h+=`<div class="card"><div class="mini">闯关进度</div><div class="prog"><i id="progFill" style="width:0%"></i></div><div id="gameMeta" style="font-size:13px;opacity:.8;margin-top:6px">已完成 0/${g.levels.length} · 连击 0 🔥</div></div>`;
+  g.levels.forEach((lv,li)=>{
+    if(lv.type==='sort'){
+      if(!sortOrders[li])sortOrders[li]=(lv.options||[]).slice();
+      answers[li]=sortOrders[li].slice();
+      h+=`<div class="card"><div class="mini">第${lv.level}/${g.levels.length}关 · 拖拽排序</div><b>${lv.question}</b>
+        <div style="margin-top:8px">${sortOrders[li].map((s,idx)=>`<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span class="pill">${idx+1}</span><span style="flex:1">${s}</span>
+          <button onclick="sortMove(${li},${idx},-1)" ${idx===0?'disabled':''}>▲</button><button onclick="sortMove(${li},${idx},1)" ${idx===sortOrders[li].length-1?'disabled':''}>▼</button></div>`).join('')}
+        <div class="hint">${lv.hint||'用 ▲ ▼ 把步骤排成正确顺序'}</div></div>`;
+    }else{
+      const opts=(lv.options||[]).map((o,oi)=>
+        `<label class="quiz-opt" onclick="setAns(${li},${oi},this)">${String.fromCharCode(65+oi)}. ${o}</label>`).join('');
+      h+=`<div class="card"><div class="mini">第${lv.level}/${g.levels.length}关</div><b>${lv.question}</b> <button class="speak" onclick="speak(${JSON.stringify(lv.question)})">🔊 读题</button><div id="opts${li}">${opts}</div>
+      <div class="hint">${lv.hint||''}</div></div>`;}
+  });
+  h+=`<button onclick="submitGame()" style="margin-top:12px">✅ 提交批改</button>`;
+  document.getElementById('playOut').innerHTML=h;answers={};
+  startTimer((stage==='L3'||stage==='L4')?45:30);
+  if((stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice)&&g.levels[0])speak('第1题：'+g.levels[0].question);
+}
+function startTimer(secs){  // 限时抢答：倒计时归零自动提交
+  if(timerId)clearInterval(timerId);
+  timerLeft=secs;const el=document.getElementById('timer');
+  if(el)el.textContent='⏱ '+timerLeft+'s';
+  timerId=setInterval(()=>{timerLeft--;const e=document.getElementById('timer');
+    if(e)e.textContent='⏱ '+timerLeft+'s';
+    if(timerLeft<=0){clearInterval(timerId);timerId=null;submitGame();}},1000);
+}
+function sortMove(li,idx,dir){
+  const a=sortOrders[li];const n=idx+dir;
+  if(n<0||n>=a.length)return;[a[idx],a[n]]=[a[n],a[idx]];
+  answers[li]=a.slice();renderGame();
+  const g=game;let done=0,mc=0;
+  for(let i=0;i<g.levels.length;i++){if(answers[i]===undefined)continue;done++;}
+  const p=document.getElementById('progFill'),m=document.getElementById('gameMeta');
+  if(p)p.style.width=Math.round(done/g.levels.length*100)+'%';
+  if(m)m.textContent=`已完成 ${done}/${g.levels.length} · 第${li+1}关顺序已更新 🔥`;
+}
+function setAns(li,oi,el){
+  document.querySelectorAll('#opts'+li+' .quiz-opt').forEach(e=>e.classList.remove('sel'));el.classList.add('sel');answers[li]=oi;
+  const g=game;let done=0,combo=0,mc=0;
+  for(let i=0;i<g.levels.length;i++){
+    if(answers[i]===undefined)continue;done++;
+    if(String(answers[i]).trim()===String(g.levels[i].answer).trim()){combo++;mc=Math.max(mc,combo);}else combo=0;
+  }
+  const p=document.getElementById('progFill'),m=document.getElementById('gameMeta');
+  if(p)p.style.width=Math.round(done/g.levels.length*100)+'%';
+  if(m)m.textContent=`已完成 ${done}/${g.levels.length} · 最高连击 ${mc} 🔥`;
+}
+async function submitGame(){
+  if(timerId){clearInterval(timerId);timerId=null;}
+  const subs=g=>g.levels.map((lv,li)=>({id:lv.id,answer:answers[li]}));
+  const r=await api('/api/grade',{user_id:uid,module_id:game.module_id,submissions:subs(game),game:game});
+  let fb='';
+  game.levels.forEach((lv,li)=>{const ok=r.details.find(d=>d.id===lv.id)?.ok;
+    fb+=`<div>第${li+1}关：${ok?'✅':'❌'} ${ok?'答对':'再想想'}</div>`;});
+  let rec=(r.recommendations||[]).map(x=>`<div class="rec">🎯 ${x.reason}<br>推荐：<b>${x.title}</b></div>`).join('');
+  const badges=(r.badges||[]).map(b=>`<span class="pill">${b}</span>`).join(' ');
+  const ref=(r.referral?`<div style="margin-top:8px" class="rec">🔄 老师转诊：${r.referral.reason}<br>${r.referral.tip}</div>`:'');
+  document.getElementById('playOut').innerHTML=
+    `<div class="card"><div class="twho">📝 诊断老师</div>
+     <div style="font-size:22px;font-weight:700">得分 ${r.score} 分</div>
+     <div class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div>
+     <div class="bar" style="width:${r.score}%"><i></i></div>
+     <div style="margin-top:8px">最高连击：${r.max_combo||0} 🔥　${badges}</div>
+     <div style="margin-top:8px">${fb}</div>
+     <div style="margin-top:8px;color:var(--text);opacity:.7">${r.suggestion}</div>
+     ${ref}</div>
+     <div class="card"><b>为你推荐</b>${rec||'<div class="hint">完成几道题后会有更精准的推荐。</div>'}</div>`;
+  document.getElementById('playOut').insertAdjacentHTML('beforeend',
+    `<div class="row" style="margin-top:12px"><button onclick="startGame()">🎮 再来一局</button><button onclick="renderGame()">📋 重新答题</button></div>`);
+  if((stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice))speak('你得了'+r.score+'分，'+r.suggestion);
+}
+
+// 识图
+async function explainImage(){
+  const f=document.getElementById('imgFile').files[0];if(!f){alert('请先选择一张图片');return;}
+  const q=document.getElementById('imgQ').value.trim();const fd=new FormData();fd.append('file',f);if(q)fd.append('question',q);
+  const done=stepLoading('imgOut',['正在读取图片…','正在识别画面内容…','正在按学段组织讲解…']);
+  const r=await fetch('/api/explain_image?stage='+stage+'&user_id='+uid,{method:'POST',body:fd});
+  done();const j=await r.json();
+  const url=URL.createObjectURL(f);
+  const modeBadge=j.mode==='llm'?'<span class="badge-tag">千问视觉识图</span>':'<span class="badge-tag">离线教学式讲解</span>';
+  document.getElementById('imgOut').innerHTML=
+    `<div class="card"><img class="preview" src="${url}">${modeBadge}
+     <div style="margin-top:10px;font-size:14px;line-height:1.8;white-space:pre-wrap">${j.answer}</div>
+     ${((stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice))?'<button style="margin-top:10px" onclick="speak(document.querySelector(\'#imgOut .card div[style*=\\\'white-space\\\']\').textContent)">🔊 读给我听</button>':''}</div>`;
+}
+
+// 我的
+async function loadMe(refresh){
+  const p=await api('/api/profile?user_id='+uid);
+  const rec=await api('/api/recommend?user_id='+uid);
+  const dt=await api('/api/difficulty_trail?user_id='+uid);
+  const pr=p.profile||{};
+  let h=`<div class="card"><b>学段：</b><span class="pill">${pr.stage_name}</span>
+    <b style="margin-left:12px">教材：</b><span class="pill">${pr.textbook_name||pr.textbook}</span>
+    <span class="badge-tag">已学 ${pr.history_count||0} 次交互</span>
+    <span class="badge-tag">已掌握 ${(pr.mastered||[]).length} 章</span></div>`;
+  // 薄弱点 + 转诊便签
+  let handoffHtml='';
+  if(pr.handoff){const hd=pr.handoff;
+    handoffHtml=`<div class="rec" style="border-left-color:#e11d48">🤝 <b>老师转诊进行中</b>：${hd.reason}<br>
+      <span style="font-size:13px;color:#64748b">诊断老师 → ${hd.to==='practice'?'实践老师':hd.to==='guide'?'导学老师':'诊断老师'} · 薄弱点：${(hd.weak_points||[]).join('、')||'——'} · 去「编程实践/继续练习」接诊</span></div>`;}
+  h+=`<div class="card"><b>薄弱点（错题本）</b><br>`+(pr.weak&&pr.weak.length?pr.weak.map(m=>`<span class="pill">${m}</span>`).join(' '):'<span class="hint">暂无错题，很棒！</span>')+`</div>`;
+  if(handoffHtml)h+=handoffHtml;
+  // 兴趣标签（可点选，融入推荐）
+  const allMods=await api('/api/modules?stage='+stage);
+  const inter=(pr.interests||[]);
+  const intHtml=allMods.modules.map(m=>`<span class="gdif${inter.includes(m.module_id)?' on':''}" onclick="toggleInterest('${m.module_id}',this)">${m.icon} ${m.title}</span>`).join('')||'<span class="hint">选你感兴趣的方向</span>';
+  h+=`<div class="card"><b>我的兴趣</b> <span style="font-size:12px;color:#64748b">（点选，推荐会更懂你）</span><br><div style="margin-top:6px">${intHtml}</div></div>`;
+  // 难度梯度证据链
+  const trail=dt.trail||[];
+  if(trail.length){
+    const rows=trail.slice(-10).map(t=>{
+      const d=t.difficulty||1;
+      const dots='●'.repeat(d)+'○'.repeat(5-d);
+      return `<div style="display:flex;gap:10px;align-items:center;font-size:13px;margin:3px 0">
+        <span style="min-width:110px">${t.title}</span>
+        <span style="flex:1;background:#eef2f7;border-radius:99px;height:16px;position:relative">
+          <span style="position:absolute;left:0;top:0;height:100%;width:${t.score}%;background:linear-gradient(90deg,#22c55e,var(--accent));border-radius:99px"></span>
+          <span style="position:absolute;left:${(d/5)*100}%;top:-3px;font-size:14px" title="难度 ${d}/5">📌</span>
+        </span>
+        <span>难度${d}/5 · ${t.score}分</span></div>`;}).join('');
+    h+=`<div class="card"><b>📈 难度梯度证据链</b> <span style="font-size:12px;color:#64748b">（答对升难度、答错自动降难度，可回放）</span><div style="margin-top:8px">${rows}</div></div>`;
+  }else{
+    h+=`<div class="card"><b>📈 难度梯度证据链</b><div class="hint">做一次闯关练习后，这里会回放你的难度变化轨迹。</div></div>`;
+  }
+  // 前测-后测掌握度提升曲线（学习闭环有效证据）
+  const as=await api('/api/assessments?user_id='+uid);
+  const arows=((as&&as.assessments)||[]).filter(a=>a.pre!==undefined&&a.post!==undefined);
+  if(arows.length){
+    const rows=arows.map(a=>{const g=a.post-a.pre;
+      return `<div style="display:flex;gap:10px;align-items:center;font-size:13px;margin:4px 0">
+        <span style="min-width:110px">${a.title}</span>
+        <span style="flex:1;background:#eef2f7;border-radius:99px;height:16px;position:relative">
+          <span style="position:absolute;left:0;top:0;height:100%;width:${a.pre}%;background:#cbd5e1;border-radius:99px 0 0 99px"></span>
+          <span style="position:absolute;left:${a.pre}%;top:0;height:100%;width:${Math.max(0,g)}%;background:linear-gradient(90deg,#22c55e,#16a34a);border-radius:0 99px 99px 0"></span>
+        </span>
+        <span style="white-space:nowrap">${a.pre}%→${a.post}% <b style="color:var(--ok)">${g>=0?'+':''}${g}%</b></span></div>`;}).join('');
+    h+=`<div class="card"><b>📊 掌握度提升（前测→后测）</b> <span style="font-size:12px;color:#64748b">（学完每章前后各测一次，绿色为提升）</span><div style="margin-top:8px">${rows}</div></div>`;
+  }
+  h+=`<div class="card"><b>个性化推荐</b>`+(rec.recommendations&&rec.recommendations.length?rec.recommendations.map(x=>`<div class="rec">${x.icon} <b>${x.title}</b><br>${x.reason}</div>`).join(''):'<div class="hint">学完一章并做练习后会生成推荐。</div>')+`</div>`;
+  document.getElementById('meOut').innerHTML=h;
+}
+async function toggleInterest(mid,el){
+  el.classList.toggle('on');
+  const cur=document.querySelectorAll('#meOut .gdif.on');
+  const arr=[...cur].map(e=>{const t=e.textContent.trim();return modules.find(m=>t.includes(m.title))?.module_id;}).filter(Boolean);
+  await api('/api/set_interests',{user_id:uid,interests:arr});
+}
+
+// 页签绑定
+document.getElementById('tabs').addEventListener('click',e=>{const t=e.target.closest('.tab');if(t)switchTab(t.dataset.t);});
+
+// 初始化
+(async function init(){
+  await loadStages();
+  const info=await api('/api/info');
+  document.getElementById('llmTag').textContent=(info.llm_available?'🔌 已接入':'⚙️ 离线')+' · '+info.llm_mode;
+  await loadTextbooks();
+  await loadModules();
+  applyTheme(stage);
+  updateTabs();
+  await loadMe();
+  if(stagesInfo[stage]&&stagesInfo[stage].theme&&stagesInfo[stage].theme.voice)speak('欢迎来到AI通识小课堂！');
+})();
+</script>
+</body>
+</html>
